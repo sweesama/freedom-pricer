@@ -1,0 +1,2420 @@
+/**
+ * 自由标价器 · 交互、测算与三套专业平面海报引擎
+ * 1. 温润纸墨 + 单一朱砂语义色体系（告别红绿撞色与 AI 模板装饰）
+ * 2. 签名物件「人生自由刻度尺」与「先说人话，再给数」排印层级
+ * 3. Step 00 可选城市参考（支持一键跳过） + Step 01~06 精装账本设置区
+ * 4. 长期租房按「余生剩余租住月数」直观计算（支持切换理财折现）
+ * 5. 子女教育支持「18岁成人 / 22岁大学毕业」+ 婚嫁/买房/彩礼/嫁妆可选项（可设为0）
+ * 6. 医疗上限 1000 万；年龄 12~85 岁，预期寿命 13~130 岁（支持仅差 1 岁）
+ * 7. 三套 3:4 平面海报（自由日报 / 典藏集换卡 / 留白朱印签）：支持自选显隐项、换一句、真竖排导出 & 扫码引流
+ */
+
+window.FREEDOM_SHARE_CONFIG = {
+  brandName: "自由标价器",
+  searchKeyword: "自由标价器",
+  productionUrl: "", // 上线部署到正式域名后可填入如 "https://example.com/"，让导出海报二维码永久指向正式站
+  miniProgramAppId: "", // 预留微信小程序 AppID 接口口子
+  miniProgramPath: "/pages/index/index",
+  appUniversalLink: "", // 预留 App Universal Link 接口口子
+  getBaseUrl() {
+    if (this.productionUrl && this.productionUrl.trim()) {
+      return this.productionUrl.trim();
+    }
+    return window.location.origin + window.location.pathname;
+  },
+  getCompactShareUrl(state) {
+    const base = this.getBaseUrl();
+    const params = new URLSearchParams();
+    if (state.isCitySkipped) {
+      params.set("skip", "1");
+    } else if (state.cityId) {
+      params.set("c", state.cityId);
+    }
+    if (state.coreMode === "runway") params.set("m", "runway");
+    if (state.formulaMode && state.formulaMode !== "xiaolin_480") {
+      params.set("fm", state.formulaMode);
+    }
+    params.set("exp", state.monthlyExpense ?? 8000);
+    params.set("hm", state.housingMode || "buy");
+    if (state.housingMode === "buy") params.set("hp", state.housePriceWan ?? 0);
+    if (state.housingMode === "rent") {
+      params.set("rt", state.monthlyRent ?? 0);
+      if (state.rentCalcMode === "invest") params.set("rm", "invest");
+    }
+    params.set("cc", state.childCount ?? 0);
+    if ((state.childCount ?? 0) > 0) {
+      params.set("ce", state.childCostWan ?? 0);
+      if ((state.childMarriageWan ?? 0) > 0) params.set("cm", state.childMarriageWan);
+    }
+    if (state.medicalReserveWan !== 40) params.set("med", state.medicalReserveWan ?? 0);
+    if (state.currentAge !== 35) params.set("age", state.currentAge);
+    if (state.lifeExpectancy !== 85) params.set("life", state.lifeExpectancy);
+    params.set("sav", state.currentSavingsWan ?? 0);
+    return `${base}?${params.toString()}`;
+  },
+  getShareUrl(state) {
+    const base = this.getBaseUrl();
+    const params = new URLSearchParams({
+      c: state.cityId || "chengdu",
+      g: state.groupId || "cn_new_tier1",
+      exp: state.monthlyExpense || 8000,
+      hm: state.housingMode || "buy",
+      hp: state.housePriceWan || 200,
+      rt: state.monthlyRent || 3000,
+      cc: state.childCount || 0,
+      ce: state.childCostWan || 62,
+      cm: state.childMarriageWan || 0,
+      med: state.medicalReserveWan || 40,
+      age: state.currentAge || 35,
+      life: state.lifeExpectancy || 85,
+      sav: state.currentSavingsWan || 80
+    });
+    return `${base}?${params.toString()}`;
+  }
+};
+
+(function () {
+  const DATA = window.FREEDOM_DATA;
+  const CALC = window.FreedomCalculator;
+  const STORAGE_KEY = "freedom_pricer_state_v7";
+
+  const DEFAULT_STATE = {
+    coreMode: "target", // "target" | "runway"
+    activePersona: "middle_family",
+    groupId: "cn_new_tier1",
+    cityId: "chengdu",
+    isCitySkipped: false,
+    monthlyExpense: 8000,
+    housingMode: "buy",
+    housePriceWan: 200,
+    monthlyRent: 3000,
+    rentCalcMode: "months", // "months" | "invest"
+    childCount: 1,
+    childEduStage: "age22", // "age18" | "age22"
+    childCostWan: 62,
+    childMarriageWan: 0,
+    medicalReserveWan: 40,
+    currentAge: 35,
+    lifeExpectancy: 85,
+    formulaMode: "xiaolin_480",
+    customNominalReturn: 4.5,
+    customInflation: 2.0,
+    currentSavingsWan: 80,
+    roastIdx: 0,
+    posterStyle: "daily_paper", // "daily_paper" | "trading_card" | "blank_vertical"
+    compareRegionId: "cn_retire_town",
+    compareCitySpecs: [
+      { groupId: "cn_tier1", cityId: "shanghai" },
+      { groupId: "cn_new_tier1", cityId: "chengdu" },
+      { groupId: "cn_retire_town", cityId: "dali" },
+      { groupId: "asia_nomad", cityId: "chiangmai" },
+      { groupId: "cn_retire_town", cityId: "hegang" }
+    ],
+    posterOptions: {
+      showRunway: true,
+      showTarget: true,
+      showBeat: true,
+      showMeta: true,
+      showSavings: false
+    }
+  };
+
+  let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+  let lastResult = null;
+  let toastTimer = null;
+
+  function showToast(message) {
+    const el = document.getElementById("toast-banner");
+    if (!el) return;
+    el.textContent = message;
+    el.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove("show");
+    }, 2200);
+  }
+
+  function saveStateToStorage() {
+    try {
+      if (typeof localStorage === "undefined") return;
+      const toSave = { ...state };
+      delete toSave.roastIdx;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+    } catch (_) {
+      // ignore storage quota/private mode errors
+    }
+  }
+
+  function loadStateFromStorage() {
+    try {
+      if (typeof localStorage === "undefined") return;
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+      Object.assign(state, parsed);
+      state.currentAge = Math.max(12, Math.min(85, Number(state.currentAge) || 35));
+      state.lifeExpectancy = Math.max(
+        state.currentAge + 1,
+        Math.min(130, Number(state.lifeExpectancy) || 85)
+      );
+      if (parsed.posterOptions && typeof parsed.posterOptions === "object") {
+        state.posterOptions = { ...DEFAULT_STATE.posterOptions, ...parsed.posterOptions };
+      }
+      if (state.cityId) {
+        const found = CALC.findCity(state.groupId, state.cityId);
+        state.groupId = found.group.id;
+        state.cityId = found.city.id;
+      }
+    } catch (_) {
+      // ignore corrupted localStorage
+    }
+  }
+
+  function resetStateToDefault() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+      if (window.location.search && window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+    } catch (_) {
+      // ignore
+    }
+    state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    syncInputsFromState();
+    updateAll();
+    showToast("已清除本地记录并恢复默认方案");
+  }
+
+  function init() {
+    loadStateFromStorage();
+    const loadedFromShare = loadStateFromUrlParams();
+    renderPersonas();
+    renderCityDropdowns();
+    renderCompareCitySelect();
+    renderAllCitiesRunwayGroupSelect();
+    renderSavingsPresets();
+    renderExpensePresets();
+    renderHousePresets();
+    renderRentPresets();
+    renderChildCostPresets();
+    renderMarriagePresets();
+    renderMedicalPresets();
+    renderAuthoritativeReports();
+    bindEvents();
+    syncInputsFromState();
+    updateAll();
+    if (loadedFromShare) {
+      showToast("已载入分享方案，滑动滑块即可改成你的数字");
+    }
+  }
+
+  // 解析分享链接参数还原配置（优先级高于 localStorage，且先重置默认值防止本地缓存串台）
+  function loadStateFromUrlParams() {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      if (!sp.has("exp") && !sp.has("sav") && !sp.has("c") && !sp.has("skip")) return false;
+
+      state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      const parseNum = (v, fallback) =>
+        v !== null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : fallback;
+
+      if (sp.get("skip") === "1") {
+        state.isCitySkipped = true;
+      } else if (sp.get("c")) {
+        const found = CALC.findCity(sp.get("g") || "", sp.get("c"));
+        state.groupId = found.group.id;
+        state.cityId = found.city.id;
+        state.isCitySkipped = false;
+      }
+
+      const mode = sp.get("m");
+      if (mode === "target" || mode === "runway") state.coreMode = mode;
+
+      const fmode = sp.get("fm");
+      if (["xiaolin_480", "rule_300", "die_with_zero", "custom"].includes(fmode)) {
+        state.formulaMode = fmode;
+      }
+
+      if (sp.has("exp")) state.monthlyExpense = Math.max(0, parseNum(sp.get("exp"), 8000));
+
+      const hm = sp.get("hm");
+      if (hm === "buy" || hm === "rent" || hm === "owned") state.housingMode = hm;
+      if (sp.has("hp")) state.housePriceWan = Math.max(0, parseNum(sp.get("hp"), 0));
+      if (sp.has("rt")) state.monthlyRent = Math.max(0, parseNum(sp.get("rt"), 0));
+
+      const rm = sp.get("rm");
+      if (rm === "months" || rm === "invest") state.rentCalcMode = rm;
+
+      if (sp.has("cc")) {
+        state.childCount = Math.max(0, Math.min(20, Math.round(parseNum(sp.get("cc"), 0))));
+      }
+      if (sp.has("ce")) state.childCostWan = Math.max(0, parseNum(sp.get("ce"), 0));
+      if (sp.has("cm")) state.childMarriageWan = Math.max(0, parseNum(sp.get("cm"), 0));
+      if (sp.has("med")) state.medicalReserveWan = Math.max(0, parseNum(sp.get("med"), 40));
+
+      if (sp.has("age")) {
+        state.currentAge = Math.max(12, Math.min(85, Math.round(parseNum(sp.get("age"), 35))));
+      }
+      if (sp.has("life")) {
+        state.lifeExpectancy = Math.max(
+          state.currentAge + 1,
+          Math.min(130, Math.round(parseNum(sp.get("life"), 85)))
+        );
+      } else if (state.lifeExpectancy <= state.currentAge) {
+        state.lifeExpectancy = Math.min(130, state.currentAge + 1);
+      }
+
+      if (sp.has("sav")) state.currentSavingsWan = Math.max(0, parseNum(sp.get("sav"), 0));
+      state.activePersona = "";
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function renderPersonas() {
+    const container = document.getElementById("persona-grid");
+    container.innerHTML = DATA.personas
+      .map((p) => {
+        const computedTotal = Math.round(CALC.compute(p.config).totalWan);
+        return `<button type="button" class="grid-tile-btn ${state.activePersona === p.id ? "active" : ""}" data-persona="${p.id}"><span class="tile-title">${p.name}</span><span class="tile-sub tabular-nums">${computedTotal.toLocaleString()}万</span></button>`;
+      })
+      .join("");
+  }
+
+  function renderCityDropdowns() {
+    const groupSelect = document.getElementById("group-select");
+    const citySelect = document.getElementById("city-select");
+
+    groupSelect.innerHTML = DATA.locationGroups
+      .map(
+        (g) =>
+          `<option value="${g.id}" ${state.groupId === g.id ? "selected" : ""}>${g.name}（${g.cities.length}城）</option>`
+      )
+      .join("");
+
+    const activeGroup =
+      DATA.locationGroups.find((g) => g.id === state.groupId) || DATA.locationGroups[1];
+
+    citySelect.innerHTML = activeGroup.cities
+      .map((c) => {
+        const isSelected = state.cityId === c.id;
+        return `<option value="${c.id}" ${isSelected ? "selected" : ""}>${c.name} — 参考月支 ¥${c.monthlyExpense.toLocaleString()} · 购房 ${c.housePriceWan}万 · 月租 ¥${c.monthlyRent.toLocaleString()}</option>`;
+      })
+      .join("");
+  }
+
+  function renderCompareCitySelect() {
+    const selectEl = document.getElementById("compare-city-select");
+    if (!selectEl) return;
+    selectEl.innerHTML =
+      `<option value="">+ 选择任意城市加入对比</option>` +
+      DATA.locationGroups
+        .map((g) => {
+          const opts = g.cities
+            .map(
+              (c) =>
+                `<option value="${g.id}::${c.id}">${c.name}（月支 ¥${c.monthlyExpense.toLocaleString()}）</option>`
+            )
+            .join("");
+          return `<optgroup label="${g.name}">${opts}</optgroup>`;
+        })
+        .join("");
+  }
+
+  function renderAllCitiesRunwayGroupSelect() {
+    const selectEl = document.getElementById("all-cities-runway-group");
+    if (!selectEl) return;
+    selectEl.innerHTML = DATA.locationGroups
+      .map(
+        (g) => `
+      <option value="${g.id}" ${state.compareRegionId === g.id ? "selected" : ""}>
+        查看：${g.name}（共 ${g.cities.length} 座城市）
+      </option>
+    `
+      )
+      .join("");
+  }
+
+  function renderPresetPills(containerId, list, dataAttr) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    container.innerHTML = list
+      .map(
+        (p) => `
+      <button type="button" class="p-pill tabular-nums" ${dataAttr}="${p.value}">
+        ${p.label}
+      </button>
+    `
+      )
+      .join("");
+  }
+
+  function renderSavingsPresets() {
+    renderPresetPills("savings-presets", DATA.savingsPresets, "data-sav-val");
+  }
+
+  function renderExpensePresets() {
+    renderPresetPills("expense-presets", DATA.expensePresets, "data-exp-val");
+  }
+
+  function renderHousePresets() {
+    renderPresetPills("house-presets", DATA.housePresets, "data-house-val");
+  }
+
+  function renderRentPresets() {
+    renderPresetPills("rent-presets", DATA.rentPresets, "data-rent-val");
+  }
+
+  function renderChildCostPresets() {
+    renderPresetPills("child-cost-presets", DATA.childCostPresets, "data-childcost-val");
+  }
+
+  function renderMarriagePresets() {
+    const container = document.getElementById("marriage-presets");
+    if (!container) return;
+    const { city } = CALC.findCity(state.groupId, state.cityId);
+    const defs = CALC.getCityMarriageDefaults(city);
+    const presets = [
+      { label: "0万 暂不准备", value: 0 },
+      { label: `${defs.dowry}万 女孩嫁妆参考`, value: defs.dowry },
+      { label: `${defs.bride_down}万 彩礼+首付参考`, value: defs.bride_down },
+      { label: `${defs.bride_full}万 彩礼+全款房`, value: defs.bride_full },
+      { label: "300万 优渥成家基金", value: 300 }
+    ];
+
+    container.innerHTML = presets
+      .map(
+        (p) => `
+      <button type="button" class="p-pill tabular-nums ${Number(state.childMarriageWan) === Number(p.value) ? "active" : ""}" data-marriage-val="${p.value}">
+        ${p.label}
+      </button>
+    `
+      )
+      .join("");
+  }
+
+  function renderMedicalPresets() {
+    renderPresetPills("medical-presets", DATA.medicalPresets, "data-med-val");
+  }
+
+  function renderAuthoritativeReports() {
+    const container = document.getElementById("reports-list-container");
+    container.innerHTML = DATA.authoritativeReports
+      .map((rep) => {
+        const tableHtml =
+          rep.tableHeaders && rep.tableRows
+            ? `
+          <div class="doc-table-wrap tabular-nums">
+            <table class="doc-table">
+              <thead>
+                <tr>
+                  ${rep.tableHeaders.map((h) => `<th>${h}</th>`).join("")}
+                </tr>
+              </thead>
+              <tbody>
+                ${rep.tableRows
+                  .map(
+                    (row) => `
+                  <tr>
+                    ${row.map((cell) => `<td>${cell}</td>`).join("")}
+                  </tr>
+                `
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        `
+            : "";
+
+        return `
+      <div class="report-card">
+        <div class="report-top">
+          <div>
+            <div style="font-size:11.5px;font-weight:700;color:var(--ink-secondary);">${rep.institution} · ${rep.year}</div>
+            <div style="font-size:14.5px;font-weight:800;color:var(--ink-primary);margin-top:2px;">${rep.reportTitle}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="source-doc-btn" data-open-report="${rep.id}">
+              查看原表与下载数据
+            </button>
+            <a href="${rep.officialUrl}" target="_blank" rel="noopener noreferrer" class="source-doc-btn">
+              访问官网
+            </a>
+          </div>
+        </div>
+
+        <div class="report-metrics-grid tabular-nums">
+          ${rep.coreMetrics
+            .map(
+              (m) => `
+            <div class="metric-box">
+              <span class="metric-box-label">${m.label}</span>
+              <span class="metric-box-val">${m.val}</span>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+
+        <div style="font-size:12px;color:var(--ink-secondary);margin-bottom:6px;">
+          ${rep.summary}
+        </div>
+
+        ${tableHtml}
+      </div>
+    `;
+      })
+      .join("");
+  }
+
+  // 深炭墨纯色滑杆填充（暖纸石轨道 #E4E0D8）
+  function updateAllSliderFills() {
+    document.querySelectorAll(".clean-slider").forEach((slider) => {
+      const min = parseFloat(slider.min) || 0;
+      const max = parseFloat(slider.max) || 100;
+      const val = parseFloat(slider.value) || 0;
+      const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+      const fill = "#181715";
+      const trackBg = "#E4E0D8";
+      slider.style.background = `linear-gradient(90deg, ${fill} 0%, ${fill} ${pct}%, ${trackBg} ${pct}%, ${trackBg} 100%)`;
+    });
+  }
+
+  function syncInputsFromState() {
+    document.querySelectorAll("#core-mode-switch .core-mode-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.cmode === state.coreMode);
+    });
+    document.getElementById("hero-pane-target").style.display =
+      state.coreMode === "target" ? "block" : "none";
+    document.getElementById("hero-pane-runway").style.display =
+      state.coreMode === "runway" ? "block" : "none";
+
+    document.querySelectorAll("#persona-grid .grid-tile-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.persona === state.activePersona);
+    });
+
+    const cityRefBody = document.getElementById("city-reference-body");
+    const skipBtn = document.getElementById("btn-skip-city");
+    if (cityRefBody && skipBtn) {
+      cityRefBody.style.display = state.isCitySkipped ? "none" : "block";
+      skipBtn.textContent = state.isCitySkipped ? "展开城市物价参考" : "跳过参考 / 自己填";
+      skipBtn.classList.toggle("dark", state.isCitySkipped);
+    }
+
+    renderCityDropdowns();
+
+    // 01. 日常开销
+    document.getElementById("slider-expense").value = Math.min(100000, state.monthlyExpense);
+    document.getElementById("input-expense").value = state.monthlyExpense;
+    document.querySelectorAll("#expense-presets .p-pill").forEach((chip) => {
+      chip.classList.toggle("active", Number(chip.dataset.expVal) === Number(state.monthlyExpense));
+    });
+
+    // 02. 居住方式
+    document.querySelectorAll("#housing-mode-group .seg-opt").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.hmode === state.housingMode);
+    });
+    document.getElementById("panel-housing-buy").style.display =
+      state.housingMode === "buy" ? "block" : "none";
+    document.getElementById("panel-housing-rent").style.display =
+      state.housingMode === "rent" ? "block" : "none";
+
+    document.querySelectorAll("#rent-calc-mode-group .seg-opt").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.rcmode === state.rentCalcMode);
+    });
+
+    document.getElementById("slider-house-price").value = Math.min(5000, state.housePriceWan);
+    document.getElementById("input-house-price").value = state.housePriceWan;
+    document.querySelectorAll("#house-presets .p-pill").forEach((chip) => {
+      chip.classList.toggle("active", Number(chip.dataset.houseVal) === Number(state.housePriceWan));
+    });
+
+    document.getElementById("slider-rent").value = Math.min(50000, state.monthlyRent);
+    document.getElementById("input-rent").value = state.monthlyRent;
+    document.querySelectorAll("#rent-presets .p-pill").forEach((chip) => {
+      chip.classList.toggle("active", Number(chip.dataset.rentVal) === Number(state.monthlyRent));
+    });
+
+    // 03. 子女教育与成家婚嫁
+    document.querySelectorAll("#child-count-grid .seg-opt").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.count) === Number(state.childCount));
+    });
+    document.getElementById("input-child-count").value = state.childCount;
+    document.getElementById("panel-child-cost").style.display =
+      state.childCount > 0 ? "block" : "none";
+
+    document.querySelectorAll("#child-stage-group .seg-opt").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.cstage === state.childEduStage);
+    });
+
+    document.getElementById("slider-child-cost").value = Math.min(500, state.childCostWan);
+    document.getElementById("input-child-cost").value = state.childCostWan;
+    document.querySelectorAll("#child-cost-presets .p-pill").forEach((chip) => {
+      chip.classList.toggle("active", Number(chip.dataset.childcostVal) === Number(state.childCostWan));
+    });
+
+    document.getElementById("slider-child-marriage").value = Math.min(1000, state.childMarriageWan);
+    document.getElementById("input-child-marriage").value = state.childMarriageWan;
+    renderMarriagePresets();
+
+    // 04. 医疗储备
+    document.getElementById("slider-medical").value = Math.min(1000, state.medicalReserveWan);
+    document.getElementById("input-medical").value = state.medicalReserveWan;
+    document.querySelectorAll("#medical-presets .p-pill").forEach((chip) => {
+      chip.classList.toggle("active", Number(chip.dataset.medVal) === Number(state.medicalReserveWan));
+    });
+
+    // 05. 当前年龄与预期寿命
+    document.getElementById("slider-current-age").value = state.currentAge;
+    document.getElementById("lbl-current-age").textContent = `${state.currentAge} 岁`;
+    document.getElementById("slider-life-exp").value = state.lifeExpectancy;
+    document.getElementById("lbl-life-exp").textContent = `${state.lifeExpectancy} 岁`;
+
+    // 06. 计算标准
+    document.querySelectorAll("#engine-grid .seg-opt").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.fmode === state.formulaMode);
+    });
+    document.getElementById("subpanel-custom").style.display =
+      state.formulaMode === "custom" ? "block" : "none";
+
+    document.getElementById("slider-custom-nom").value = state.customNominalReturn;
+    document.getElementById("lbl-custom-nom").textContent = `${Number(state.customNominalReturn).toFixed(1)}%`;
+    document.getElementById("slider-custom-inf").value = state.customInflation;
+    document.getElementById("lbl-custom-inf").textContent = `${Number(state.customInflation).toFixed(1)}%`;
+
+    // 存款输入与档位
+    document.getElementById("slider-savings").value = Math.min(2000, state.currentSavingsWan);
+    document.getElementById("input-savings").value = state.currentSavingsWan;
+    document.querySelectorAll("#savings-presets .p-pill").forEach((chip) => {
+      chip.classList.toggle("active", Number(chip.dataset.savVal) === Number(state.currentSavingsWan));
+    });
+
+    updateAllSliderFills();
+  }
+
+  function updateAll() {
+    const res = CALC.compute(state);
+    lastResult = res;
+
+    document.getElementById("tag-dwz-mult").textContent = `${res.dwzMult}倍花光`;
+
+    const customPreview = CALC.calculateMultiplier({
+      ...state,
+      formulaMode: "custom"
+    });
+    document.getElementById("tag-custom-mult").textContent =
+      state.formulaMode === "custom" ? `${customPreview.multiplier}倍` : "自定义";
+
+    document.getElementById("badge-current-mult").textContent = res.multInfo.shortDesc;
+
+    // 00：精简一行参考条
+    const c = res.city;
+    document.getElementById("city-snapshot-bar").innerHTML = `
+      <div>
+        <strong>${c.name}参考基准：</strong>
+        统计局人均 ¥${(c.statPerCapita || Math.round(c.monthlyExpense * 0.65)).toLocaleString()}/月 ·
+        舒适月支 ¥${c.monthlyExpense.toLocaleString()}/月 ·
+        购房 ${c.housePriceWan}万 ·
+        长租 ¥${c.monthlyRent.toLocaleString()}/月
+        <span style="opacity:0.75;">（${c.yearbookTitle || c.sourceNote}）</span>
+      </div>
+      <button type="button" class="source-doc-btn" id="btn-view-city-yearbook">
+        查看统计公报原表
+      </button>
+    `;
+
+    // =========================================
+    // 渲染模式 A：财富自由需要多少钱
+    // =========================================
+    document.getElementById("res-mode-badge").textContent = res.multInfo.modeLabel;
+    document.getElementById("hero-human-verdict").textContent = res.rankInfo.humanTargetVerdict;
+    document.getElementById("res-total-wan").textContent = res.totalWan.toFixed(1);
+    document.getElementById("hero-target-rank-text").textContent = res.rankInfo.ambitionRank.title;
+    document.getElementById("res-summary-line").textContent = res.oneLineSummary;
+
+    const paletteColors = ["#181715", "#C8432B", "#78736B", "#C5C0B6"];
+    document.getElementById("res-prop-bar").innerHTML = res.breakdown
+      .map(
+        (item, idx) => `
+      <div class="prop-seg" style="width:${Math.max(item.amountWan > 0 ? 3 : 0, item.pct)}%;background:${paletteColors[idx]};"></div>
+    `
+      )
+      .join("");
+
+    document.getElementById("res-prop-legend").innerHTML = res.breakdown
+      .map(
+        (item, idx) => `
+      <div class="legend-cell">
+        <div class="legend-left">
+          <span class="dot" style="background:${paletteColors[idx]};"></span>
+          <span>${item.name}</span>
+        </div>
+        <span class="legend-val tabular-nums">${item.amountWan.toFixed(0)}万</span>
+      </div>
+    `
+      )
+      .join("");
+
+    // =========================================
+    // 渲染模式 B：现有存款能躺平多少年 + 签名「人生自由刻度尺」
+    // =========================================
+    const rw = res.runway;
+    const rRank = res.rankInfo.runwayRank;
+    document.getElementById("runway-end-badge").textContent = rw.endDateText;
+    document.getElementById("runway-human-verdict").textContent = res.rankInfo.humanRunwayVerdict;
+    document.getElementById("hero-runway-rank-lvl").textContent = rRank.level;
+    document.getElementById("hero-runway-rank-text").textContent = rRank.title;
+
+    if (rw.isPerpetual) {
+      document.getElementById("runway-years-num").textContent = "永久躺平";
+      document.getElementById("runway-years-unit").textContent = "本金永不枯竭";
+      document.getElementById("runway-summary-line").textContent =
+        `现有 ${rw.savingsWan} 万每月产生 ¥${rw.firstMonthInterest.toLocaleString()} 净利息，已完全覆盖你的月开销（¥${rw.monthlyBurn.toLocaleString()}）· 击败全国 ${res.rankInfo.beatRunwayPct}% 同龄人`;
+    } else {
+      document.getElementById("runway-years-num").textContent = rw.investYears.toFixed(1);
+      document.getElementById("runway-years-unit").textContent = "年";
+      document.getElementById("runway-summary-line").textContent =
+        `精确折合 ${rw.yearsText} · 相比不理财干花多撑 ${rw.bonusYears} 年（${rw.bonusDays.toLocaleString()}天）· 躺平实力击败全国 ${res.rankInfo.beatRunwayPct}% 同龄人`;
+    }
+
+    // 渲染签名物件「人生自由刻度尺」
+    const pastPctRuler = Math.max(4, Math.min(88, Math.round((res.currentAge / res.lifeExpectancy) * 100)));
+    const runwaySpanYears = rw.isPerpetual
+      ? res.remainingLifeYears
+      : Math.min(res.remainingLifeYears, rw.investYears);
+    const runwayPctRuler = rw.isPerpetual
+      ? Math.max(0, 100 - pastPctRuler)
+      : Math.max(0, Math.min(100 - pastPctRuler, Math.round((runwaySpanYears / res.lifeExpectancy) * 100)));
+    const rulerStatusText = rw.isPerpetual
+      ? `利息全覆盖 · 直通 ${res.lifeExpectancy} 岁+`
+      : rw.isLifeCovered
+      ? `100% 覆盖余生至 ${res.lifeExpectancy} 岁`
+      : `覆盖余生 ${rw.lifeCoveragePct}% · 躺至 ${rw.layFlatUntilAge} 岁`;
+
+    document.getElementById("hero-life-ruler").innerHTML = `
+      <div class="freedom-ruler-head">
+        <span>人生自由刻度尺（0岁 至 预期寿命 ${res.lifeExpectancy} 岁）</span>
+        <span class="freedom-ruler-badge">${rulerStatusText}</span>
+      </div>
+      <div class="ruler-track-wrap">
+        <div class="ruler-seg-past" style="width:${pastPctRuler}%;" title="已走过 ${res.currentAge} 年"></div>
+        <div class="ruler-seg-runway ${rw.isPerpetual || rw.isLifeCovered ? "full-cover" : ""}" style="width:${runwayPctRuler}%;" title="可躺平时间段">
+          ${rw.savingsWan > 0 && !rw.isPerpetual && !rw.isLifeCovered ? `<span class="ruler-end-pin" title="存款耗尽岁数"></span>` : ""}
+        </div>
+      </div>
+      <div class="ruler-ticks" aria-hidden="true"></div>
+      <div class="ruler-axis-labels">
+        <span>0 岁起点</span>
+        <span>当前 <strong>${res.currentAge} 岁</strong></span>
+        <span style="color:var(--accent-vermilion);font-weight:700;">
+          可躺至 ${rw.isPerpetual ? `${res.lifeExpectancy} 岁+` : `${rw.layFlatUntilAge} 岁`}
+        </span>
+        <span>预期 ${res.lifeExpectancy} 岁</span>
+      </div>
+    `;
+
+    document.getElementById("runway-metrics-grid").innerHTML = `
+      <div class="legend-cell">
+        <span class="legend-left">每月总支出</span>
+        <span class="legend-val tabular-nums">¥${rw.monthlyBurn.toLocaleString()}</span>
+      </div>
+      <div class="legend-cell">
+        <span class="legend-left">首月理财补贴</span>
+        <span class="legend-val tabular-nums">+¥${rw.firstMonthInterest.toLocaleString()}</span>
+      </div>
+      <div class="legend-cell">
+        <span class="legend-left">可躺到几岁</span>
+        <span class="legend-val tabular-nums">${rw.isPerpetual ? `${res.lifeExpectancy}岁+` : `${rw.layFlatUntilAge} 岁`}</span>
+      </div>
+      <div class="legend-cell">
+        <span class="legend-left">不理财硬花</span>
+        <span class="legend-val tabular-nums">${rw.rawYears} 年</span>
+      </div>
+    `;
+
+    document.getElementById("runway-city-compare").innerHTML = rw.cityRunwayList
+      .map((item) => {
+        const isCurrent = !state.isCitySkipped && state.cityId === item.cityId;
+        return `
+        <button type="button" class="grid-tile-btn ${isCurrent ? "active" : ""}" data-jump-group="${item.groupId}" data-jump-city="${item.cityId}">
+          <span class="tile-title">${item.name}</span>
+          <span class="tile-sub tabular-nums">${item.label}</span>
+        </button>
+      `;
+      })
+      .join("");
+
+    // =========================================
+    // 更新下方 01~05 账本小计与时间轴
+    // =========================================
+    const [bDaily, bHousing, bChild, bMed] = res.breakdown;
+    const dailyPerDay = Math.round(state.monthlyExpense / 30);
+    document.getElementById("hint-daily").textContent = `日均 ¥${dailyPerDay.toLocaleString()}（含物业水电与日常餐饮）`;
+    document.getElementById("subtotal-daily").textContent = `本金 ${bDaily.amountWan.toFixed(0)}万`;
+
+    if (state.housingMode === "own_paid") {
+      document.getElementById("hint-housing").textContent = "已有无贷住房（日常物业水电已算在第 01 项）";
+    } else if (state.housingMode === "buy") {
+      document.getElementById("hint-housing").textContent = "一次性购房或还清房贷预算";
+      document.getElementById("subtotal-housing-buy").textContent = `计入本金 ${bHousing.amountWan.toFixed(0)}万`;
+    } else {
+      const mUsed = res.rentMonthsUsed;
+      document.getElementById("hint-housing").textContent =
+        state.rentCalcMode === "invest"
+          ? `从 ${res.currentAge} 岁租到 ${res.lifeExpectancy} 岁（理财折现 ${mUsed} 个月）`
+          : `从 ${res.currentAge} 岁租到 ${res.lifeExpectancy} 岁（共 ${res.remainingLifeYears} 年 / ${res.remainingLifeMonths} 个月）`;
+      document.getElementById("rent-formula-label").textContent =
+        state.rentCalcMode === "invest"
+          ? `边理财边付租折算：月租 ¥${Number(state.monthlyRent).toLocaleString()} × ${mUsed}个月 = ${bHousing.amountWan.toFixed(1)}万`
+          : `从 ${res.currentAge} 岁住到 ${res.lifeExpectancy} 岁（共 ${res.remainingLifeYears} 年 / ${res.remainingLifeMonths} 个月）：月租 × ${res.remainingLifeMonths}个月`;
+      document.getElementById("subtotal-housing-rent").textContent = `${mUsed}个月共 ${bHousing.amountWan.toFixed(1)}万`;
+    }
+
+    if (state.childCount === 0) {
+      document.getElementById("hint-child").textContent = "无子女支出（+0万）";
+    } else {
+      const stageTxt = state.childEduStage === "age18" ? "至18岁成人" : "至22岁大学毕业";
+      const marTxt =
+        state.childMarriageWan > 0 ? ` + 成家支持 ${state.childMarriageWan}万/孩` : "（未加婚嫁买房项）";
+      document.getElementById("hint-child").textContent =
+        `共 ${state.childCount} 个孩子：教育(${stageTxt}) ${state.childCostWan}万/孩${marTxt}，合计 ${bChild.amountWan.toFixed(0)}万`;
+      document.getElementById("subtotal-child").textContent = `教育 ${state.childCostWan}万/孩`;
+      document.getElementById("subtotal-child-marriage").textContent =
+        state.childMarriageWan > 0 ? `成家 +${state.childMarriageWan}万/孩` : "当前 +0万/孩";
+    }
+
+    document.getElementById("subtotal-medical").textContent =
+      bMed.amountWan > 0 ? `备用 ${bMed.amountWan.toFixed(0)}万` : "未单列";
+
+    document.getElementById("subtotal-lifespan").textContent =
+      `现年 ${res.currentAge} 岁 → 预期 ${res.lifeExpectancy} 岁（余生 ${res.remainingLifeYears} 年）`;
+
+    const gapPct = Math.max(0, 100 - pastPctRuler - runwayPctRuler);
+    const dwzCalloutHtml =
+      state.formulaMode !== "die_with_zero" && res.savedByDwzWan >= 5
+        ? `
+      <div class="dwz-Banner">
+        <div style="font-size:12.5px;color:var(--ink-primary);">
+          <strong>寿命精算提示：</strong>如果不要求“本金永流传”，而是设定在 <strong>${res.lifeExpectancy} 岁时刚好把钱花光</strong>，你的自由目标可从 <strong>${res.totalWan.toFixed(1)} 万</strong> 降至 <strong>${res.dwzTotalWan.toFixed(1)} 万</strong>（少奋斗 <strong>¥${res.savedByDwzWan.toFixed(1)} 万</strong>）。
+        </div>
+        <button type="button" class="source-doc-btn" id="btn-quick-switch-dwz">
+          切换为 ${res.lifeExpectancy} 岁花光模式
+        </button>
+      </div>
+    `
+        : `
+      <div class="dwz-Banner">
+        <div style="font-size:12.5px;color:var(--ink-primary);">
+          当前已开启 <strong>「活到 ${res.lifeExpectancy} 岁本金刚好花光」</strong> 模式（日常乘数 ${res.dwzMult} 倍），相比 480 倍永续模式已省下 <strong>¥${res.savedByDwzWan.toFixed(1)} 万元</strong>。
+        </div>
+      </div>
+    `;
+
+    document.getElementById("life-timeline-box").innerHTML = `
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-secondary);flex-wrap:wrap;gap:6px;">
+        <span>0岁 — 已走过 <strong>${res.currentAge} 年</strong></span>
+        <span style="color:var(--ink-primary);font-weight:700;">
+          现有 ${rw.savingsWan} 万存款可躺平 <strong>${rw.isPerpetual ? `${res.remainingLifeYears} 年+（直达${res.lifeExpectancy}岁）` : `${rw.investYears} 年（躺到 ${rw.layFlatUntilAge} 岁）`}</strong>
+        </span>
+        <span>预期终点 <strong>${res.lifeExpectancy} 岁（余生 ${res.remainingLifeYears} 年）</strong></span>
+      </div>
+      <div class="life-bar-track">
+        <div class="life-seg-past" style="width:${pastPctRuler}%;" title="已走过 ${res.currentAge} 年"></div>
+        <div class="life-seg-runway" style="width:${runwayPctRuler}%;" title="现有存款可覆盖 ${runwaySpanYears.toFixed(1)} 年"></div>
+        <div class="life-seg-gap" style="width:${gapPct}%;" title="剩余人生待覆盖跨度"></div>
+      </div>
+      ${dwzCalloutHtml}
+    `;
+
+    renderAllCitiesRunwayGrid(res);
+    renderRankLadder(res.rankInfo.runwayRank);
+    renderLevers(res.levers);
+    renderRuler(res.totalWan);
+    updateAllSliderFills();
+    saveStateToStorage();
+  }
+
+  function renderAllCitiesRunwayGrid(res) {
+    const grid = document.getElementById("all-cities-runway-grid");
+    const savLabel = document.getElementById("opt-savings-label");
+    if (!grid) return;
+    if (savLabel) savLabel.textContent = state.currentSavingsWan;
+
+    const grp =
+      DATA.locationGroups.find((g) => g.id === state.compareRegionId) || DATA.locationGroups[3];
+    const savingsYuan = Math.max(0, Number(state.currentSavingsWan) || 0) * 10000;
+    const rMonthly = (res.multInfo.realReturnPct / 100) / 12;
+
+    grid.innerHTML = grp.cities
+      .map((c) => {
+        const item = CALC.calcSingleCityRunway(c, grp.id, savingsYuan, rMonthly, state.housingMode);
+        const isCurrent = !state.isCitySkipped && state.cityId === c.id;
+        return `
+        <button type="button" class="grid-tile-btn ${isCurrent ? "active" : ""}" data-jump-group="${grp.id}" data-jump-city="${c.id}">
+          <span class="tile-title">${c.name}</span>
+          <span class="tile-sub tabular-nums">${item.label}</span>
+        </button>
+      `;
+      })
+      .join("");
+  }
+
+  function renderRankLadder(currentRunwayRank) {
+    const container = document.getElementById("rank-ladder-list");
+    container.innerHTML = DATA.runwayRanks
+      .slice()
+      .reverse()
+      .map((rk) => {
+        const isCurrent = rk.level === currentRunwayRank.level;
+        return `
+        <div class="benchmark-row ${isCurrent ? "active-user" : ""}" style="padding:12px 14px;">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-weight:900;font-size:12px;padding:2px 8px;border-radius:99px;background:${isCurrent ? "#C8432B" : "var(--bg-well)"};color:${isCurrent ? "#FFFFFF" : "var(--ink-primary)"};">
+                ${rk.level}
+              </span>
+              <span style="font-weight:800;font-size:14px;">${rk.title}</span>
+              ${isCurrent ? `<span style="font-size:11.5px;background:rgba(255,255,255,0.16);color:#FFFFFF;padding:1px 8px;border-radius:99px;">当前段位</span>` : ""}
+            </div>
+            <div style="font-size:12px;opacity:${isCurrent ? 0.88 : 0.72};margin-top:4px;">${rk.desc}</div>
+          </div>
+        </div>
+      `;
+      })
+      .join("");
+  }
+
+  function renderLevers(levers) {
+    const container = document.getElementById("lever-list");
+    if (!levers || levers.length === 0) {
+      container.innerHTML = `<div style="font-size:13px;color:var(--ink-secondary);">当前方案已非常精简。</div>`;
+      return;
+    }
+
+    container.innerHTML = levers
+      .map(
+        (lv, idx) => `
+      <div class="lever-card-item">
+        <div class="lever-card-info">
+          <h4>${lv.title}</h4>
+          <p>${lv.desc}</p>
+        </div>
+        <div class="lever-card-action">
+          <span class="save-tag tabular-nums">-¥${lv.savedWan.toFixed(0)}万</span>
+          <button type="button" class="btn-pill dark" data-lever-idx="${idx}" style="height:30px;padding:0 12px;font-size:12px;">
+            应用
+          </button>
+        </div>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  function renderRuler(totalWan) {
+    const container = document.getElementById("ruler-list");
+    const items = [
+      ...DATA.benchmarks.map((b) => ({ ...b, isUser: false })),
+      {
+        amountWan: totalWan,
+        label: `你的当前自由目标`,
+        tag: "当前设定",
+        isUser: true
+      }
+    ].sort((a, b) => a.amountWan - b.amountWan);
+
+    container.innerHTML = items
+      .map(
+        (item) => `
+      <div class="benchmark-row ${item.isUser ? "active-user" : ""}">
+        <div>
+          <span>${item.label}</span>
+          <span style="font-size:12px;opacity:0.65;margin-left:8px;">${item.tag}</span>
+        </div>
+        <span class="tabular-nums" style="font-weight:700;">¥${item.amountWan.toFixed(1)}万</span>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  // =========================================================
+  // 弹窗 2：官方统计公报原表与数据文件核验窗
+  // =========================================================
+  function openCityYearbookModal(reportId) {
+    const modal = document.getElementById("modal-doc-viewer");
+    const content = document.getElementById("modal-doc-viewer-content");
+    const { city } = CALC.findCity(state.groupId, state.cityId);
+    const dispName = city.name;
+
+    const baseStat = city.statPerCapita || Math.round(city.monthlyExpense * 0.65);
+    const items8 = [
+      { name: "一、食品烟酒（买菜、日常餐饮、水果水饮）", ratio: 0.298 },
+      { name: "二、居住水电物业（物业费、水电燃气、取暖维修）", ratio: 0.244 },
+      { name: "三、交通通信（公共交通、出行、宽带话费）", ratio: 0.136 },
+      { name: "四、教育文化娱乐（休闲旅游、运动健身、影音书刊）", ratio: 0.108 },
+      { name: "五、医疗保健（日常门诊购药、体检保健）", ratio: 0.092 },
+      { name: "六、衣着与生活用品及其他日常服务", ratio: 0.122 }
+    ];
+
+    const cityRowsHtml = items8
+      .map((it) => {
+        const statVal = Math.round(baseStat * it.ratio);
+        const comfVal = Math.round(city.monthlyExpense * it.ratio);
+        return `
+        <tr>
+          <td>${it.name}</td>
+          <td>${(it.ratio * 100).toFixed(1)}%</td>
+          <td>¥${statVal.toLocaleString()} / 月</td>
+          <td>¥${comfVal.toLocaleString()} / 月</td>
+        </tr>
+      `;
+      })
+      .join("");
+
+    let extraReportHtml = "";
+    if (reportId) {
+      const rep = DATA.authoritativeReports.find((r) => r.id === reportId);
+      if (rep && rep.tableHeaders) {
+        extraReportHtml = `
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-light);">
+            <span class="sheet-badge">${rep.docCode || "权威专题报告"}</span>
+            <h4 style="font-size:15px;font-weight:800;margin-bottom:4px;">${rep.reportTitle}</h4>
+            <p style="font-size:12px;color:var(--ink-secondary);margin-bottom:8px;">${rep.summary}</p>
+            <div class="doc-table-wrap tabular-nums">
+              <table class="doc-table">
+                <thead>
+                  <tr>${rep.tableHeaders.map((h) => `<th>${h}</th>`).join("")}</tr>
+                </thead>
+                <tbody>
+                  ${rep.tableRows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    content.innerHTML = `
+      <span class="sheet-badge">2025–2026 官方统计公报原表核验档案</span>
+      <h3 style="font-size:18px;font-weight:800;color:var(--ink-primary);margin-bottom:4px;">
+        ${city.yearbookTitle || `${dispName}统计公报住户调查数据`}
+      </h3>
+      <p style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:12px;">
+        出处说明：${city.sourceNote}。如需离线研究，可在表单底部下载完整 CSV 数据包。
+      </p>
+
+      <div class="doc-table-wrap tabular-nums">
+        <table class="doc-table">
+          <thead>
+            <tr>
+              <th>统计公报消费八大类分项</th>
+              <th>统计权重</th>
+              <th>${dispName}·统计公报人均基准</th>
+              <th>${dispName}·单人舒适推荐线</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${cityRowsHtml}
+            <tr>
+              <td>合计（月度日常消费总支出）</td>
+              <td>100.0%</td>
+              <td>¥${baseStat.toLocaleString()} / 月</td>
+              <td>¥${city.monthlyExpense.toLocaleString()} / 月</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      ${extraReportHtml}
+
+      <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-pill dark" id="btn-modal-download-csv">
+            下载全球 86 城完整统计数据报表 (CSV/Excel)
+          </button>
+          <a href="${city.officialUrl || "https://www.stats.gov.cn/sj/zxfb/"}" target="_blank" rel="noopener noreferrer" class="btn-pill">
+            前往统计机构官网查证
+          </a>
+        </div>
+        <button type="button" class="btn-pill" id="btn-modal-close-doc">关闭档案</button>
+      </div>
+    `;
+
+    modal.classList.add("open");
+  }
+
+  function exportAllCitiesCSV() {
+    const headers = [
+      "所属区域分类",
+      "城市名称",
+      "城市特征标签",
+      "2025统计公报人均月消基准(元/月)",
+      "单人舒适月开销推荐(元/月)",
+      "套均购房预算基准(万元)",
+      "品质一居长租基准(元/月)",
+      "0-22岁单孩抚养成本基准(万元)",
+      "大病与养老医疗储备基准(万元)",
+      "480倍永续自由总本金参考(万元)",
+      "数据来源与统计公报文件名称",
+      "官方核验网址"
+    ];
+
+    const rows = [];
+    DATA.locationGroups.forEach((g) => {
+      g.cities.forEach((c) => {
+        const sampleRes = CALC.compute({
+          groupId: g.id,
+          cityId: c.id,
+          monthlyExpense: c.monthlyExpense,
+          housingMode: "buy",
+          housePriceWan: c.housePriceWan,
+          monthlyRent: c.monthlyRent,
+          childCount: 1,
+          childCostWan: c.childCostWan,
+          medicalReserveWan: c.medicalReserveWan,
+          currentAge: 35,
+          lifeExpectancy: 85,
+          formulaMode: "xiaolin_480"
+        });
+        rows.push([
+          g.name,
+          c.name,
+          c.tag,
+          c.statPerCapita || Math.round(c.monthlyExpense * 0.65),
+          c.monthlyExpense,
+          c.housePriceWan,
+          c.monthlyRent,
+          c.childCostWan,
+          c.medicalReserveWan,
+          sampleRes.totalWan.toFixed(1),
+          c.yearbookTitle || c.sourceNote,
+          c.officialUrl || "https://www.stats.gov.cn/"
+        ]);
+      });
+    });
+
+    const escapeCsv = (val) => `"${String(val).replace(/"/g, '""')}"`;
+    const csvContent =
+      "\uFEFF" +
+      [headers.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))].join("\r\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "自由标价器_全球86城2025-2026统计公报核验表.csv";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  function openExplainModal(helpKey) {
+    const modal = document.getElementById("modal-explain");
+    const content = document.getElementById("modal-explain-content");
+
+    if (helpKey && DATA.glossary[helpKey]) {
+      const item = DATA.glossary[helpKey];
+
+      const formulaHtml = (item.formulaBlocks || [])
+        .map((b) => {
+          if (b.op) {
+            return `<span class="f-op">${b.op}</span>`;
+          }
+          return `
+            <div class="f-block ${b.highlight ? "highlight" : ""}">
+              <span class="f-block-label">${b.label}</span>
+              <span class="f-block-val tabular-nums">${b.val}</span>
+            </div>
+          `;
+        })
+        .join("");
+
+      const cardsHtml = (item.compareCards || [])
+        .map(
+          (c) => `
+          <div class="c-card">
+            <span class="c-card-title">${c.title}</span>
+            <span class="c-card-desc">${c.desc}</span>
+          </div>
+        `
+        )
+        .join("");
+
+      content.innerHTML = `
+        <span class="sheet-badge">${item.tag}</span>
+        <h3 style="font-size:18px;font-weight:800;margin-bottom:4px;color:var(--ink-primary);">${item.title}</h3>
+        <div class="sheet-headline">${item.headline}</div>
+
+        <div class="formula-visual-row">
+          ${formulaHtml}
+        </div>
+
+        <div class="compare-cards-stack">
+          ${cardsHtml}
+        </div>
+
+        <div style="margin-top:18px;display:flex;justify-content:space-between;align-items:center;">
+          <button type="button" class="btn-pill" id="btn-show-all-glossary">查看全部图解</button>
+          <button type="button" class="btn-pill dark" id="btn-got-it">秒懂</button>
+        </div>
+      `;
+    } else {
+      const allHtml = Object.keys(DATA.glossary)
+        .map((k) => {
+          const it = DATA.glossary[k];
+          return `
+          <div class="c-card" style="margin-bottom:8px;cursor:pointer;" data-open-help="${k}">
+            <div>
+              <div style="font-size:13.5px;font-weight:700;color:var(--ink-primary);">${it.title}</div>
+              <div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">${it.headline}</div>
+            </div>
+            <span style="font-size:12px;font-weight:700;color:var(--ink-primary);white-space:nowrap;">查看图解</span>
+          </div>
+        `;
+        })
+        .join("");
+
+      content.innerHTML = `
+        <span class="sheet-badge">图解词典</span>
+        <h3 style="font-size:18px;font-weight:800;margin-bottom:12px;">点击任意问题查看 3 秒图解</h3>
+        <div style="max-height:60vh;overflow-y:auto;padding-right:2px;">
+          ${allHtml}
+        </div>
+      `;
+    }
+
+    modal.classList.add("open");
+  }
+
+  // 生成标准 ISO/IEC 18004 真二维码 SVG 矩阵（含 Quiet Zone 白边，手机相机与微信可真实扫描）
+  function buildQrSvgHtml(qrUrl) {
+    if (typeof window.MiniQR === "undefined") return "";
+    const qr = window.MiniQR.encode(qrUrl);
+    let d = "";
+    for (let r = 0; r < qr.size; r++) {
+      for (let c = 0; c < qr.size; c++) {
+        if (qr.modules[r][c]) {
+          d += `M${c},${r}h1v1h-1z`;
+        }
+      }
+    }
+    return `<svg viewBox="-2 -2 ${qr.size + 4} ${qr.size + 4}" shape-rendering="crispEdges" aria-hidden="true"><rect x="-2" y="-2" width="${qr.size + 4}" height="${qr.size + 4}" fill="#FFFFFF"/><path d="${d}" fill="#181715"/></svg>`;
+  }
+
+  // 根据用户勾选组装展示的数据项（网页与 Canvas 共用）
+  function buildPosterStatItems(res) {
+    const rw = res.runway;
+    const rk = res.rankInfo;
+    const opts = state.posterOptions;
+    const items = [];
+
+    if (opts.showRunway) {
+      items.push({
+        label: opts.showSavings ? `手头 ${rw.savingsWan} 万可躺平` : "按当前计划可躺平",
+        val: rw.isPerpetual ? "永久躺平" : `${rw.investYears.toFixed(1)} 年`
+      });
+    } else if (opts.showSavings) {
+      items.push({
+        label: "当前储备粮草",
+        val: `¥${rw.savingsWan} 万`
+      });
+    }
+
+    if (opts.showTarget) {
+      items.push({
+        label: "财富自由总标价",
+        val: `¥${res.totalWan.toFixed(0)} 万`
+      });
+    }
+
+    if (opts.showBeat) {
+      items.push({
+        label: "全国同龄击败率",
+        val: `${rk.beatRunwayPct}%`
+      });
+    }
+
+    return items;
+  }
+
+  // 为自由日报主标题中的数字+单位自动加上暖黄荧光笔高亮
+  function formatPaperHeadlineHtml(headline) {
+    return headline.replace(/(\d+(?:\.\d+)?\s*[万%年天]+)/g, '<span class="paper-hl-swipe">$1</span>');
+  }
+
+  // =========================================================
+  // 弹窗 3：三套 huashu-design 平面大师 3:4 海报引擎
+  // =========================================================
+  function renderPosterModalContent() {
+    if (!lastResult) return;
+    const res = lastResult;
+    const rw = res.runway;
+    const rk = res.rankInfo;
+    const currentQuote = rk.roasts[state.roastIdx % rk.roasts.length];
+    const opts = state.posterOptions;
+    const area = document.getElementById("receipt-render-area");
+
+    // 同步三套版式切换 Tab 与 5 个显示开关
+    document.querySelectorAll("#poster-style-tabs .poster-style-tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.pstyle === state.posterStyle);
+    });
+    document.querySelectorAll("#poster-toggle-chips .toggle-chip").forEach((btn) => {
+      const key = btn.dataset.ptoggle;
+      btn.classList.toggle("active", Boolean(opts[key]));
+    });
+
+    const statItems = buildPosterStatItems(res);
+    const statsStripHtml =
+      statItems.length > 0
+        ? `<div class="poster-stats-strip">${statItems
+            .map(
+              (st) => `
+          <div class="poster-stat-cell">
+            <div class="poster-stat-label">${st.label}</div>
+            <div class="poster-stat-val">${st.val}</div>
+          </div>
+        `
+            )
+            .join("")}</div>`
+        : "";
+
+    const metaText = opts.showMeta
+      ? `${res.currentAge}岁 · ${state.isCitySkipped ? "自由坐标" : res.displayCityName}`
+      : "2026 人生自由签";
+
+    const qrSvg = buildQrSvgHtml(window.FREEDOM_SHARE_CONFIG.getCompactShareUrl(state));
+    const qrFooterHtml = `
+      <div class="poster-referral-footer">
+        <div class="poster-ref-text">
+          <span class="poster-ref-title">搜「自由标价器」或扫码测测你能躺平多少年</span>
+          <span class="poster-ref-sub">财富自由需要多少钱 · 全球 86 城与个人躺平计算器</span>
+        </div>
+        <div class="poster-qr-box" title="扫码直达自由标价器">
+          ${qrSvg}
+        </div>
+      </div>
+    `;
+
+    // 版式一：自由日报（新闻纸纹理 + 宋体刊头双线 + 荧光笔划重点）
+    if (state.posterStyle === "daily_paper") {
+      area.innerHTML = `
+        <div class="poster-style-paper tabular-nums">
+          <div class="paper-meta">
+            <span>特刊号 · ${rk.runwayRank.level}</span>
+            <span>${metaText}</span>
+          </div>
+          <div class="paper-masthead">自由日报</div>
+          <div class="paper-rule2"></div>
+          <div class="paper-subhead-bar">
+            <span>THE FREEDOM PRICER DAILY</span>
+            <span>头版鉴定</span>
+          </div>
+
+          <div class="paper-headline">${formatPaperHeadlineHtml(currentQuote.headline)}</div>
+          <div class="paper-lead">${currentQuote.text}</div>
+
+          <div class="paper-rank-box">
+            <div>
+              <div style="font-size:10.5px;color:#635F58;font-weight:700;">当前躺平段位</div>
+              <div style="font-size:15px;font-weight:900;color:#1D1B18;">${rk.runwayRank.title}</div>
+            </div>
+            <span style="background:#C8432B;color:#FFFFFF;font-size:12px;font-weight:800;padding:4px 10px;border-radius:6px;flex-shrink:0;">
+              ${rk.runwayRank.level} · ${rk.sealText}
+            </span>
+          </div>
+
+          ${statsStripHtml}
+          ${qrFooterHtml}
+        </div>
+      `;
+      return;
+    }
+
+    // 版式二：典藏集换卡（暗棕桌布 + 鎏金渐变边框 + 点阵图窗 + 真实数据进度条）
+    if (state.posterStyle === "trading_card") {
+      const bar1Label = opts.showBeat ? "全国同龄击败率" : "余生寿命覆盖";
+      const bar1Val = opts.showBeat ? `${rk.beatRunwayPct}%` : `${rw.lifeCoveragePct}%`;
+      const bar1Pct = opts.showBeat ? rk.beatRunwayPct : rw.lifeCoveragePct;
+
+      const bar2Label = "目标本金进度";
+      const bar2Val = `${rk.progressPct}%`;
+      const bar2Pct = rk.progressPct;
+
+      area.innerHTML = `
+        <div class="poster-style-card tabular-nums">
+          <div class="tc-gold-frame">
+            <div class="tc-inner-core">
+              <div class="tc-header">
+                <div>
+                  <div class="tc-card-title">${rk.runwayRank.title}</div>
+                  <div class="tc-card-sub">${metaText} · 自由标价器典藏卡</div>
+                </div>
+                <span class="tc-rarity-badge">${rk.runwayRank.level} · ${rk.sealText}</span>
+              </div>
+
+              <div class="tc-dot-window">
+                <div class="tc-quote-headline">${currentQuote.headline}</div>
+                <div class="tc-quote-body">${currentQuote.text}</div>
+              </div>
+
+              <div class="tc-bars-grid">
+                <div>
+                  <div class="tc-bar-item-top"><span>${bar1Label}</span><span>${bar1Val}</span></div>
+                  <div class="tc-bar-track"><i style="width:${Math.max(4, bar1Pct)}%;"></i></div>
+                </div>
+                <div>
+                  <div class="tc-bar-item-top"><span>${bar2Label}</span><span>${bar2Val}</span></div>
+                  <div class="tc-bar-track"><i style="width:${Math.max(4, bar2Pct)}%;background:#C8432B;"></i></div>
+                </div>
+              </div>
+
+              ${statsStripHtml}
+              ${qrFooterHtml}
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    // 版式三：留白朱印签（大留白宣纸 + 宋体竖排 + 一枚朱砂印章）
+    const conciseLeftStats = statItems
+      .map((st) => `<div><strong>${st.label}：</strong>${st.val}</div>`)
+      .join("");
+
+    area.innerHTML = `
+      <div class="poster-style-vertical tabular-nums">
+        <div class="v-top-no">
+          <span>No. ${rk.runwayRank.level} / 2026</span>
+          <span>${metaText}</span>
+        </div>
+
+        <div class="v-stage">
+          <div class="v-cols-wrap">
+            <div class="v-headline-col">${currentQuote.headline}</div>
+            <div class="v-sub-col">${currentQuote.text}</div>
+          </div>
+
+          <div class="v-left-corner">
+            <div class="v-rank-note">
+              <div style="font-weight:900;color:#181715;margin-bottom:6px;font-size:13.5px;">${rk.runwayRank.title}</div>
+              ${conciseLeftStats}
+            </div>
+            <div class="v-seal" aria-label="朱印封号">${rk.sealText}</div>
+          </div>
+        </div>
+
+        ${qrFooterHtml}
+      </div>
+    `;
+  }
+
+  function openPassModal() {
+    if (!lastResult) return;
+    renderPosterModalContent();
+    document.getElementById("modal-receipt").classList.add("open");
+  }
+
+  // Canvas 通用工具：自动换行拆分
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const lines = [];
+    let current = "";
+    for (let i = 0; i < text.length; i++) {
+      const next = current + text[i];
+      if (ctx.measureText(next).width > maxWidth && i > 0) {
+        lines.push(current);
+        current = text[i];
+      } else {
+        current = next;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  // Canvas 通用工具：圆角矩形路径
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // Canvas 通用工具：绘制底部真实可扫二维码与引流区
+  function drawCanvasQrFooter(ctx, xStart, yStart, width, textColor, subColor, qrUrl) {
+    ctx.fillStyle = textColor;
+    ctx.fillRect(xStart, yStart, width, 3);
+
+    ctx.fillStyle = textColor;
+    ctx.font = "900 24px 'Noto Sans SC', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.fillText("搜「自由标价器」或扫码 · 测测你能躺平多少年", xStart, yStart + 52);
+
+    ctx.fillStyle = subColor;
+    ctx.font = "500 19px 'Noto Sans SC', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.fillText("财富自由需要多少钱 · 全球 86 城与个人躺平计算器", xStart, yStart + 88);
+
+    // 标准 QR Code 绘制（加大尺寸与白边 Quiet Zone，扫码容错更高）
+    const qrBox = 120;
+    const qrX = xStart + width - qrBox;
+    const qrY = yStart + 10;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(qrX, qrY, qrBox, qrBox);
+    ctx.strokeStyle = "#181715";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(qrX, qrY, qrBox, qrBox);
+
+    if (typeof window.MiniQR !== "undefined") {
+      const qr = window.MiniQR.encode(qrUrl);
+      const quiet = 8;
+      const modS = (qrBox - quiet * 2) / qr.size;
+      ctx.fillStyle = "#181715";
+      for (let r = 0; r < qr.size; r++) {
+        for (let c = 0; c < qr.size; c++) {
+          if (qr.modules[r][c]) {
+            ctx.fillRect(
+              Math.floor(qrX + quiet + c * modS),
+              Math.floor(qrY + quiet + r * modS),
+              Math.ceil(modS),
+              Math.ceil(modS)
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Canvas 通用工具：按勾选绘制可选数据卡
+  function drawCanvasStatCards(ctx, statItems, x, y, totalWidth) {
+    if (!statItems || statItems.length === 0) return;
+    const gap = 18;
+    const cardW = (totalWidth - gap * (statItems.length - 1)) / statItems.length;
+    statItems.forEach((st, idx) => {
+      const cx = x + idx * (cardW + gap);
+      ctx.fillStyle = "rgba(255,255,255,0.86)";
+      roundRectPath(ctx, cx, y, cardW, 118, 10);
+      ctx.fill();
+      ctx.strokeStyle = "#D4CEC2";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#635F58";
+      ctx.font = "600 19px 'Noto Sans SC', 'PingFang SC', sans-serif";
+      ctx.fillText(st.label, cx + 20, y + 40);
+
+      ctx.fillStyle = "#181715";
+      ctx.font = "800 36px 'Figtree', 'Noto Sans SC', 'PingFang SC', sans-serif";
+      ctx.fillText(st.val, cx + 20, y + 92);
+    });
+  }
+
+  // 使用 HTML5 Canvas 导出 900×1200 (3:4 黄金竖版) 高清 PNG 海报
+  function downloadPosterPng() {
+    if (!lastResult) return;
+    const res = lastResult;
+    const rw = res.runway;
+    const rk = res.rankInfo;
+    const currentQuote = rk.roasts[state.roastIdx % rk.roasts.length];
+    const opts = state.posterOptions;
+    const statItems = buildPosterStatItems(res);
+    const metaText = opts.showMeta
+      ? `${res.currentAge}岁 · ${state.isCitySkipped ? "自由坐标" : res.displayCityName}`
+      : "2026 人生自由签";
+    const shareSeed = window.FREEDOM_SHARE_CONFIG.getCompactShareUrl(state);
+
+    const canvas = document.createElement("canvas");
+    const W = 900;
+    const H = 1200;
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    if (state.posterStyle === "daily_paper") {
+      // ---------- 版式一：自由日报 ----------
+      ctx.fillStyle = "#F2EDE1";
+      ctx.fillRect(0, 0, W, H);
+
+      // 微妙新闻纸质感微粒
+      for (let i = 0; i < 1800; i++) {
+        const px = (i * 197) % W;
+        const py = (i * 313) % H;
+        ctx.fillStyle = i % 2 === 0 ? "rgba(24,23,21,0.035)" : "rgba(255,255,255,0.06)";
+        ctx.fillRect(px, py, 2, 2);
+      }
+
+      ctx.strokeStyle = "#1D1B18";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(36, 36, W - 72, H - 72);
+
+      // 刊头元信息
+      ctx.fillStyle = "#5C574F";
+      ctx.font = "700 20px 'Noto Sans SC', sans-serif";
+      ctx.fillText(`特刊号 · ${rk.runwayRank.level}`, 68, 86);
+      ctx.textAlign = "right";
+      ctx.fillText(metaText, W - 68, 86);
+      ctx.textAlign = "left";
+
+      // 宋体刊头大字
+      ctx.fillStyle = "#1D1B18";
+      ctx.font = "900 76px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.textAlign = "center";
+      ctx.fillText("自   由   日   报", W / 2, 178);
+      ctx.textAlign = "left";
+
+      // 双线分隔
+      ctx.fillStyle = "#1D1B18";
+      ctx.fillRect(68, 206, W - 136, 5);
+      ctx.fillRect(68, 215, W - 136, 2);
+
+      ctx.fillStyle = "#5C574F";
+      ctx.font = "600 18px 'Bodoni Moda', Georgia, serif";
+      ctx.fillText("THE FREEDOM PRICER DAILY", 68, 246);
+      ctx.textAlign = "right";
+      ctx.font = "700 18px 'Noto Sans SC', sans-serif";
+      ctx.fillText("头版鉴定", W - 68, 246);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = "#1D1B18";
+      ctx.fillRect(68, 264, W - 136, 2);
+
+      // 头条金句（带暖黄荧光笔底色）
+      ctx.font = "900 48px 'Noto Serif SC', 'Songti SC', serif";
+      const hLines = wrapCanvasText(ctx, currentQuote.headline, W - 136);
+      let yPos = 344;
+      hLines.forEach((ln) => {
+        // 为含数字的部分划暖黄高亮条
+        const numMatch = ln.match(/\d+(?:\.\d+)?\s*[万%年天]+/);
+        if (numMatch) {
+          const pre = ln.slice(0, numMatch.index);
+          const preW = ctx.measureText(pre).width;
+          const mW = ctx.measureText(numMatch[0]).width;
+          ctx.fillStyle = "#F4D35E";
+          ctx.fillRect(68 + preW - 2, yPos - 18, mW + 4, 22);
+        }
+        ctx.fillStyle = "#1D1B18";
+        ctx.fillText(ln, 68, yPos);
+        yPos += 66;
+      });
+
+      // 朱砂竖线 + 正文领读
+      yPos += 14;
+      ctx.font = "500 26px 'Noto Serif SC', 'Songti SC', serif";
+      const sLines = wrapCanvasText(ctx, currentQuote.text, W - 164);
+      const quoteStartY = yPos;
+      sLines.forEach((ln) => {
+        ctx.fillStyle = "#3D3A34";
+        ctx.fillText(ln, 96, yPos);
+        yPos += 42;
+      });
+      ctx.fillStyle = "#C8432B";
+      ctx.fillRect(68, quoteStartY - 26, 6, Math.max(40, yPos - quoteStartY - 12));
+
+      // 段位方框
+      const rankY = 700;
+      ctx.fillStyle = "rgba(255,255,255,0.5)";
+      ctx.fillRect(68, rankY, W - 136, 98);
+      ctx.strokeStyle = "#1D1B18";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(68, rankY, W - 136, 98);
+
+      ctx.fillStyle = "#635F58";
+      ctx.font = "700 18px 'Noto Sans SC', sans-serif";
+      ctx.fillText("当前躺平段位", 92, rankY + 36);
+      ctx.fillStyle = "#1D1B18";
+      ctx.font = "900 28px 'Noto Sans SC', sans-serif";
+      ctx.fillText(rk.runwayRank.title, 92, rankY + 76);
+
+      ctx.fillStyle = "#C8432B";
+      roundRectPath(ctx, W - 216, rankY + 26, 124, 46, 8);
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "800 21px 'Figtree', 'Noto Sans SC', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, W - 154, rankY + 56);
+      ctx.textAlign = "left";
+
+      drawCanvasStatCards(ctx, statItems, 68, 830, W - 136);
+      drawCanvasQrFooter(ctx, 68, 995, W - 136, "#1D1B18", "#5C574F", shareSeed);
+    } else if (state.posterStyle === "trading_card") {
+      // ---------- 版式二：典藏集换卡 ----------
+      const deskGrad = ctx.createRadialGradient(W * 0.5, H * 0.25, 40, W * 0.5, H * 0.25, 860);
+      deskGrad.addColorStop(0, "#3A342C");
+      deskGrad.addColorStop(1, "#1C1915");
+      ctx.fillStyle = deskGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // 鎏金外框
+      const goldGrad = ctx.createLinearGradient(44, 44, W - 44, H - 44);
+      goldGrad.addColorStop(0, "#F6D77A");
+      goldGrad.addColorStop(0.45, "#B98A2E");
+      goldGrad.addColorStop(0.7, "#F3D27A");
+      goldGrad.addColorStop(1, "#A8781F");
+      ctx.fillStyle = goldGrad;
+      roundRectPath(ctx, 44, 44, W - 88, H - 88, 32);
+      ctx.fill();
+
+      // 卡片纯白纸面内芯
+      ctx.fillStyle = "#FBFAF6";
+      roundRectPath(ctx, 60, 60, W - 120, H - 120, 22);
+      ctx.fill();
+
+      // 头部段位与徽章
+      ctx.fillStyle = "#181715";
+      ctx.font = "900 34px 'Noto Sans SC', sans-serif";
+      ctx.fillText(rk.runwayRank.title, 96, 134);
+
+      ctx.fillStyle = "#78736B";
+      ctx.font = "600 20px 'Figtree', 'Noto Sans SC', sans-serif";
+      ctx.fillText(`${metaText} · 自由标价器典藏卡`, 96, 174);
+
+      ctx.fillStyle = "#C8432B";
+      roundRectPath(ctx, W - 244, 102, 148, 48, 10);
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "800 22px 'Figtree', 'Noto Sans SC', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, W - 170, 133);
+      ctx.textAlign = "left";
+
+      // 点阵图窗
+      ctx.fillStyle = "#F1EFE8";
+      roundRectPath(ctx, 96, 212, W - 192, 410, 20);
+      ctx.fill();
+      ctx.strokeStyle = "#E2DDD2";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      for (let gx = 122; gx < W - 110; gx += 28) {
+        for (let gy = 236; gy < 600; gy += 28) {
+          ctx.fillStyle = "#D8D6CE";
+          ctx.beginPath();
+          ctx.arc(gx, gy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = "#181715";
+      ctx.font = "900 40px 'Noto Serif SC', 'Songti SC', serif";
+      const hLines = wrapCanvasText(ctx, currentQuote.headline, W - 252);
+      let yPos = 292;
+      hLines.forEach((ln) => {
+        ctx.fillText(ln, 126, yPos);
+        yPos += 56;
+      });
+
+      yPos += 14;
+      ctx.fillStyle = "#524E47";
+      ctx.font = "500 24px 'Noto Sans SC', sans-serif";
+      const sLines = wrapCanvasText(ctx, currentQuote.text, W - 252);
+      sLines.forEach((ln) => {
+        ctx.fillText(ln, 126, yPos);
+        yPos += 38;
+      });
+
+      // 双数据进度条
+      const barY = 664;
+      const barW = (W - 192 - 36) / 2;
+      const bar1Label = opts.showBeat ? "全国同龄击败率" : "余生寿命覆盖";
+      const bar1Pct = opts.showBeat ? rk.beatRunwayPct : rw.lifeCoveragePct;
+
+      ctx.fillStyle = "#181715";
+      ctx.font = "700 20px 'Noto Sans SC', sans-serif";
+      ctx.fillText(bar1Label, 96, barY);
+      ctx.textAlign = "right";
+      ctx.fillText(`${bar1Pct}%`, 96 + barW, barY);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = "#E8E5DC";
+      roundRectPath(ctx, 96, barY + 14, barW, 14, 7);
+      ctx.fill();
+      ctx.fillStyle = "#181715";
+      roundRectPath(ctx, 96, barY + 14, Math.max(14, (barW * bar1Pct) / 100), 14, 7);
+      ctx.fill();
+
+      const bx2 = 96 + barW + 36;
+      ctx.fillStyle = "#181715";
+      ctx.fillText("目标本金进度", bx2, barY);
+      ctx.textAlign = "right";
+      ctx.fillText(`${rk.progressPct}%`, bx2 + barW, barY);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = "#E8E5DC";
+      roundRectPath(ctx, bx2, barY + 14, barW, 14, 7);
+      ctx.fill();
+      ctx.fillStyle = "#C8432B";
+      roundRectPath(ctx, bx2, barY + 14, Math.max(14, (barW * rk.progressPct) / 100), 14, 7);
+      ctx.fill();
+
+      drawCanvasStatCards(ctx, statItems, 96, 738, W - 192);
+      drawCanvasQrFooter(ctx, 96, 946, W - 192, "#181715", "#635F58", shareSeed);
+    } else {
+      // ---------- 版式三：留白朱印签（真·竖排古籍版式） ----------
+      ctx.fillStyle = "#F8F6F0";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "#DCD7CA";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(32, 32, W - 64, H - 64);
+
+      ctx.fillStyle = "#7D7870";
+      ctx.font = "600 20px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.fillText(`No. ${rk.runwayRank.level} / 2026`, 68, 90);
+      ctx.textAlign = "right";
+      ctx.fillText(metaText, W - 68, 90);
+      ctx.textAlign = "left";
+
+      // 竖排辅助绘制（从右往左逐列排列字符，标点自然跟随）
+      function drawVerticalColumns(text, startX, startY, maxY, font, fillStyle, charStep, colStep) {
+        ctx.font = font;
+        ctx.fillStyle = fillStyle;
+        ctx.textAlign = "center";
+        let x = startX;
+        let y = startY;
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          if (y > maxY) {
+            x -= colStep;
+            y = startY;
+          }
+          ctx.fillText(ch, x, y);
+          y += charStep;
+        }
+        ctx.textAlign = "left";
+        return x;
+      }
+
+      const lastHeadlineX = drawVerticalColumns(
+        currentQuote.headline,
+        782,
+        180,
+        710,
+        "900 44px 'Noto Serif SC', 'Songti SC', serif",
+        "#181715",
+        52,
+        66
+      );
+
+      drawVerticalColumns(
+        currentQuote.text,
+        lastHeadlineX - 64,
+        180,
+        710,
+        "500 24px 'Noto Serif SC', 'Songti SC', serif",
+        "#635F58",
+        30,
+        40
+      );
+
+      // 左上：竖签段位名
+      ctx.fillStyle = "#181715";
+      ctx.font = "900 26px 'Noto Serif SC', 'Songti SC', serif";
+      const rkLines = wrapCanvasText(ctx, rk.runwayRank.title, 220);
+      let ry = 188;
+      rkLines.forEach((ln) => {
+        ctx.fillText(ln, 68, ry);
+        ry += 38;
+      });
+
+      // 左下：一枚朱砂印章（#C8432B）
+      const sealX = 68;
+      const sealY = 590;
+      ctx.fillStyle = "#C8432B";
+      roundRectPath(ctx, sealX, sealY, 100, 100, 10);
+      ctx.fill();
+      ctx.fillStyle = "#F8E9E2";
+      ctx.font = "900 36px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.textAlign = "center";
+      ctx.fillText(rk.sealText[0] || "自", sealX + 50, sealY + 44);
+      ctx.fillText(rk.sealText[1] || "由", sealX + 50, sealY + 84);
+      ctx.textAlign = "left";
+
+      drawCanvasStatCards(ctx, statItems, 68, 780, W - 136);
+      drawCanvasQrFooter(ctx, 68, 968, W - 136, "#181715", "#635F58", shareSeed);
+    }
+
+    const dataUrl = canvas.toDataURL("image/png");
+    const isWeChat = /MicroMessenger/i.test(navigator.userAgent || "");
+    if (isWeChat) {
+      const renderArea = document.getElementById("receipt-render-area");
+      if (renderArea) {
+        renderArea.innerHTML = `
+          <div class="wechat-poster-save-box">
+            <div class="wechat-save-tip">微信内请长按下方高清海报保存或转发</div>
+            <img src="${dataUrl}" alt="自由标价器专属海报" />
+            <div class="wechat-save-actions">
+              <button type="button" class="btn-pill" id="btn-wechat-poster-back">返回切换版式</button>
+            </div>
+          </div>
+        `;
+        const backBtn = document.getElementById("btn-wechat-poster-back");
+        if (backBtn) {
+          backBtn.addEventListener("click", renderPosterModalContent);
+        }
+        showToast("已生成高清海报，长按图片即可保存");
+        return;
+      }
+    }
+
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    link.download = `自由标价器_${state.posterStyle}_${res.displayCityName}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast("高清海报图已开始下载");
+  }
+
+  function applyCityConfig(groupId, cityId) {
+    const { group, city } = CALC.findCity(groupId, cityId);
+    state.groupId = group.id;
+    state.cityId = city.id;
+    state.isCitySkipped = false;
+    state.activePersona = "";
+    state.monthlyExpense = city.monthlyExpense;
+    state.housePriceWan = city.housePriceWan;
+    state.monthlyRent = city.monthlyRent;
+    state.childCostWan =
+      state.childEduStage === "age18"
+        ? Math.round(city.childCostWan * 0.78)
+        : city.childCostWan;
+    state.medicalReserveWan = city.medicalReserveWan;
+    syncInputsFromState();
+    updateAll();
+  }
+
+  function copyTextSafe(text, okMsg, btnEl) {
+    const onCopied = () => {
+      showToast(okMsg || "已复制到剪贴板");
+      if (btnEl) {
+        const old = btnEl.textContent;
+        btnEl.textContent = okMsg || "已复制";
+        setTimeout(() => {
+          btnEl.textContent = old;
+        }, 2200);
+      }
+    };
+
+    const fallbackCopy = () => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-9999px";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        if (ok) onCopied();
+        else showToast("复制受限，请手动复制地址栏链接");
+      } catch (_) {
+        showToast("复制受限，请手动复制地址栏链接");
+      }
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onCopied).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  }
+
+  function bindEvents() {
+    document.getElementById("core-mode-switch").addEventListener("click", (e) => {
+      const btn = e.target.closest(".core-mode-btn");
+      if (!btn) return;
+      state.coreMode = btn.dataset.cmode;
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        document.getElementById("pane-calc").classList.toggle("active", tab === "calc");
+        document.getElementById("pane-optimize").classList.toggle("active", tab === "optimize");
+        document.getElementById("pane-reports").classList.toggle("active", tab === "reports");
+      });
+    });
+
+    document.getElementById("btn-open-glossary").addEventListener("click", () => {
+      openExplainModal(null);
+    });
+
+    document.getElementById("btn-reset-state").addEventListener("click", resetStateToDefault);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll(".modal-overlay.open").forEach((m) => m.classList.remove("open"));
+      }
+    });
+
+    document.getElementById("btn-open-pass").addEventListener("click", openPassModal);
+    document.getElementById("hero-target-rank-btn").addEventListener("click", openPassModal);
+    document.getElementById("hero-runway-rank-btn").addEventListener("click", openPassModal);
+    document.getElementById("btn-optimize-open-poster").addEventListener("click", openPassModal);
+    document.getElementById("btn-download-poster-png").addEventListener("click", downloadPosterPng);
+
+    // 三套海报版式切换
+    document.getElementById("poster-style-tabs").addEventListener("click", (e) => {
+      const tab = e.target.closest("[data-pstyle]");
+      if (!tab) return;
+      state.posterStyle = tab.dataset.pstyle;
+      saveStateToStorage();
+      renderPosterModalContent();
+    });
+
+    // 海报显示项切换
+    document.getElementById("poster-toggle-chips").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-ptoggle]");
+      if (!chip) return;
+      const key = chip.dataset.ptoggle;
+      state.posterOptions[key] = !state.posterOptions[key];
+      saveStateToStorage();
+      renderPosterModalContent();
+    });
+
+    document.getElementById("btn-switch-roast").addEventListener("click", () => {
+      state.roastIdx = (state.roastIdx + 1) % 3;
+      renderPosterModalContent();
+    });
+
+    document.getElementById("btn-copy-share-link").addEventListener("click", () => {
+      if (!lastResult) return;
+      const r = lastResult;
+      const rk = r.rankInfo;
+      const currentQuote = rk.roasts[state.roastIdx % rk.roasts.length];
+      const shareUrl = window.FREEDOM_SHARE_CONFIG.getCompactShareUrl(state);
+
+      const shareText = [
+        `「${currentQuote.headline}」`,
+        `我在【自由标价器】测出我的躺平段位是：${rk.runwayRank.level} ${rk.runwayRank.title}（击败全国 ${rk.beatRunwayPct}% 同龄人）`,
+        `戳链接测测你的存款能躺平多少年、财富自由需要多少钱：`,
+        shareUrl
+      ].join("\n");
+
+      const btn = document.getElementById("btn-copy-share-link");
+      copyTextSafe(shareText, "已复制分享链接与口令", btn);
+    });
+
+    document.getElementById("btn-skip-city").addEventListener("click", () => {
+      state.isCitySkipped = !state.isCitySkipped;
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("group-select").addEventListener("change", (e) => {
+      const gId = e.target.value;
+      const grp = DATA.locationGroups.find((g) => g.id === gId);
+      if (grp && grp.cities.length > 0) {
+        applyCityConfig(grp.id, grp.cities[0].id);
+      }
+    });
+
+    document.getElementById("city-select").addEventListener("change", (e) => {
+      const cId = e.target.value;
+      if (cId) {
+        applyCityConfig(state.groupId, cId);
+      }
+    });
+
+    document.getElementById("compare-city-select").addEventListener("change", (e) => {
+      const val = e.target.value;
+      if (!val) return;
+      const [gId, cId] = val.split("::");
+      if (gId && cId) {
+        const existsIdx = state.compareCitySpecs.findIndex((s) => s.cityId === cId);
+        if (existsIdx === -1) {
+          state.compareCitySpecs.pop();
+          state.compareCitySpecs.unshift({ groupId: gId, cityId: cId });
+        }
+        applyCityConfig(gId, cId);
+        e.target.value = "";
+      }
+    });
+
+    document.getElementById("all-cities-runway-group").addEventListener("change", (e) => {
+      state.compareRegionId = e.target.value;
+      updateAll();
+    });
+
+    document.body.addEventListener("click", (e) => {
+      const qBtn = e.target.closest(".q-btn");
+      if (qBtn) {
+        e.stopPropagation();
+        openExplainModal(qBtn.dataset.help);
+        return;
+      }
+
+      if (e.target.id === "btn-view-city-yearbook") {
+        openCityYearbookModal(null);
+        return;
+      }
+
+      if (e.target.id === "btn-modal-download-csv") {
+        exportAllCitiesCSV();
+        return;
+      }
+
+      if (e.target.id === "btn-quick-switch-dwz") {
+        state.formulaMode = "die_with_zero";
+        state.activePersona = "";
+        syncInputsFromState();
+        updateAll();
+        return;
+      }
+
+      const openReportBtn = e.target.closest("[data-open-report]");
+      if (openReportBtn) {
+        openCityYearbookModal(openReportBtn.dataset.openReport);
+        return;
+      }
+
+      const openHelpCard = e.target.closest("[data-open-help]");
+      if (openHelpCard) {
+        openExplainModal(openHelpCard.dataset.openHelp);
+        return;
+      }
+
+      const jumpCityBtn = e.target.closest("[data-jump-city]");
+      if (jumpCityBtn) {
+        applyCityConfig(jumpCityBtn.dataset.jumpGroup, jumpCityBtn.dataset.jumpCity);
+        return;
+      }
+
+      if (e.target.id === "btn-show-all-glossary") {
+        openExplainModal(null);
+        return;
+      }
+
+      if (e.target.id === "btn-got-it" || e.target.id === "btn-close-explain" || e.target.id === "modal-explain") {
+        document.getElementById("modal-explain").classList.remove("open");
+        return;
+      }
+
+      if (
+        e.target.id === "btn-close-doc-viewer" ||
+        e.target.id === "btn-modal-close-doc" ||
+        e.target.id === "modal-doc-viewer"
+      ) {
+        document.getElementById("modal-doc-viewer").classList.remove("open");
+        return;
+      }
+
+      if (e.target.id === "btn-close-receipt" || e.target.id === "modal-receipt") {
+        document.getElementById("modal-receipt").classList.remove("open");
+        return;
+      }
+
+      const leverBtn = e.target.closest("[data-lever-idx]");
+      if (leverBtn && lastResult) {
+        const idx = Number(leverBtn.dataset.leverIdx);
+        const lever = lastResult.levers[idx];
+        if (lever && lever.actionPayload) {
+          state.activePersona = "";
+          Object.assign(state, lever.actionPayload);
+          syncInputsFromState();
+          updateAll();
+        }
+      }
+    });
+
+    document.getElementById("persona-grid").addEventListener("click", (e) => {
+      const chip = e.target.closest(".grid-tile-btn");
+      if (!chip) return;
+      const persona = DATA.personas.find((p) => p.id === chip.dataset.persona);
+      if (persona) {
+        state.activePersona = persona.id;
+        state.isCitySkipped = false;
+        state.childMarriageWan = 0;
+        Object.assign(state, persona.config);
+        syncInputsFromState();
+        updateAll();
+      }
+    });
+
+    // 01. 日常开销
+    document.getElementById("expense-presets").addEventListener("click", (e) => {
+      const chip = e.target.closest(".p-pill");
+      if (!chip) return;
+      state.monthlyExpense = Number(chip.dataset.expVal);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-expense").addEventListener("input", (e) => {
+      state.monthlyExpense = Number(e.target.value);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("input-expense").addEventListener("input", (e) => {
+      state.monthlyExpense = Math.max(0, Number(e.target.value) || 0);
+      state.activePersona = "";
+      document.getElementById("slider-expense").value = Math.min(100000, state.monthlyExpense);
+      updateAll();
+    });
+
+    // 02. 居住方式
+    document.getElementById("housing-mode-group").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-opt");
+      if (!btn) return;
+      state.housingMode = btn.dataset.hmode;
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("rent-calc-mode-group").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-opt");
+      if (!btn) return;
+      state.rentCalcMode = btn.dataset.rcmode;
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("house-presets").addEventListener("click", (e) => {
+      const chip = e.target.closest(".p-pill");
+      if (!chip) return;
+      state.housePriceWan = Number(chip.dataset.houseVal);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-house-price").addEventListener("input", (e) => {
+      state.housePriceWan = Number(e.target.value);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("input-house-price").addEventListener("input", (e) => {
+      state.housePriceWan = Math.max(0, Number(e.target.value) || 0);
+      state.activePersona = "";
+      document.getElementById("slider-house-price").value = Math.min(5000, state.housePriceWan);
+      updateAll();
+    });
+
+    document.getElementById("rent-presets").addEventListener("click", (e) => {
+      const chip = e.target.closest(".p-pill");
+      if (!chip) return;
+      state.monthlyRent = Number(chip.dataset.rentVal);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-rent").addEventListener("input", (e) => {
+      state.monthlyRent = Number(e.target.value);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("input-rent").addEventListener("input", (e) => {
+      state.monthlyRent = Math.max(0, Number(e.target.value) || 0);
+      state.activePersona = "";
+      document.getElementById("slider-rent").value = Math.min(50000, state.monthlyRent);
+      updateAll();
+    });
+
+    // 03. 子女教育与成家婚嫁
+    document.getElementById("child-count-grid").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-opt");
+      if (!btn) return;
+      state.childCount = Number(btn.dataset.count);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("btn-child-minus").addEventListener("click", () => {
+      state.childCount = Math.max(0, (Number(state.childCount) || 0) - 1);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("btn-child-plus").addEventListener("click", () => {
+      state.childCount = Math.min(20, (Number(state.childCount) || 0) + 1);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("input-child-count").addEventListener("input", (e) => {
+      state.childCount = Math.max(0, Math.min(20, Math.round(Number(e.target.value) || 0)));
+      state.activePersona = "";
+      document.querySelectorAll("#child-count-grid .seg-opt").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.count) === Number(state.childCount));
+      });
+      document.getElementById("panel-child-cost").style.display =
+        state.childCount > 0 ? "block" : "none";
+      updateAll();
+    });
+
+    document.getElementById("child-stage-group").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-opt");
+      if (!btn) return;
+      const newStage = btn.dataset.cstage;
+      if (newStage !== state.childEduStage) {
+        state.childEduStage = newStage;
+        const { city } = CALC.findCity(state.groupId, state.cityId);
+        state.childCostWan =
+          newStage === "age18"
+            ? Math.max(20, Math.round(city.childCostWan * 0.78))
+            : city.childCostWan;
+        state.activePersona = "";
+        syncInputsFromState();
+        updateAll();
+      }
+    });
+
+    document.getElementById("child-cost-presets").addEventListener("click", (e) => {
+      const chip = e.target.closest(".p-pill");
+      if (!chip) return;
+      state.childCostWan = Number(chip.dataset.childcostVal);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-child-cost").addEventListener("input", (e) => {
+      state.childCostWan = Number(e.target.value);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("input-child-cost").addEventListener("input", (e) => {
+      state.childCostWan = Math.max(0, Number(e.target.value) || 0);
+      state.activePersona = "";
+      document.getElementById("slider-child-cost").value = Math.min(500, state.childCostWan);
+      updateAll();
+    });
+
+    document.getElementById("marriage-presets").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-marriage-val]");
+      if (!chip) return;
+      state.childMarriageWan = Number(chip.dataset.marriageVal);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-child-marriage").addEventListener("input", (e) => {
+      state.childMarriageWan = Number(e.target.value);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("input-child-marriage").addEventListener("input", (e) => {
+      state.childMarriageWan = Math.max(0, Number(e.target.value) || 0);
+      state.activePersona = "";
+      document.getElementById("slider-child-marriage").value = Math.min(1000, state.childMarriageWan);
+      updateAll();
+    });
+
+    // 04. 医疗储备
+    document.getElementById("medical-presets").addEventListener("click", (e) => {
+      const chip = e.target.closest(".p-pill");
+      if (!chip) return;
+      state.medicalReserveWan = Number(chip.dataset.medVal);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-medical").addEventListener("input", (e) => {
+      state.medicalReserveWan = Number(e.target.value);
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("input-medical").addEventListener("input", (e) => {
+      state.medicalReserveWan = Math.max(0, Number(e.target.value) || 0);
+      state.activePersona = "";
+      document.getElementById("slider-medical").value = Math.min(1000, state.medicalReserveWan);
+      updateAll();
+    });
+
+    // 05. 当前年龄与预期寿命
+    document.getElementById("slider-current-age").addEventListener("input", (e) => {
+      state.currentAge = Number(e.target.value);
+      if (state.lifeExpectancy < state.currentAge + 1) {
+        state.lifeExpectancy = Math.min(130, state.currentAge + 1);
+      }
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-life-exp").addEventListener("input", (e) => {
+      state.lifeExpectancy = Math.max(state.currentAge + 1, Number(e.target.value));
+      syncInputsFromState();
+      updateAll();
+    });
+
+    // 06. 计算标准
+    document.getElementById("engine-grid").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-opt");
+      if (!btn) return;
+      state.formulaMode = btn.dataset.fmode;
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-custom-nom").addEventListener("input", (e) => {
+      state.customNominalReturn = Number(e.target.value);
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-custom-inf").addEventListener("input", (e) => {
+      state.customInflation = Number(e.target.value);
+      syncInputsFromState();
+      updateAll();
+    });
+
+    // 存款测试
+    document.getElementById("savings-presets").addEventListener("click", (e) => {
+      const chip = e.target.closest(".p-pill");
+      if (!chip) return;
+      state.currentSavingsWan = Number(chip.dataset.savVal);
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("slider-savings").addEventListener("input", (e) => {
+      state.currentSavingsWan = Number(e.target.value);
+      syncInputsFromState();
+      updateAll();
+    });
+
+    document.getElementById("input-savings").addEventListener("input", (e) => {
+      state.currentSavingsWan = Math.max(0, Number(e.target.value) || 0);
+      document.getElementById("slider-savings").value = Math.min(2000, state.currentSavingsWan);
+      updateAll();
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();

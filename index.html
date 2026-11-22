@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>财富自由需要多少钱？自由标价器 · 存款能躺平多少年与全球旅居计算器</title>
+  <meta name="keywords" content="财富自由需要多少钱,现有存款能躺平多少年,躺平计算器,自由标价器,退休本金计算,大理旅居成本,威海养老,清迈旅居" />
+  <meta name="description" content="财富自由需要多少钱？假如现在辞职，你的存款能躺平多少年、撑到你几岁？支持自由设定日常花销、租房月数、子女教育与婚嫁彩礼嫁妆备选，30秒生成自由日报、典藏集换卡与留白朱印签海报。" />
+  <meta name="theme-color" content="#FAF9F6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="自由标价器" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:site_name" content="自由标价器" />
+  <meta property="og:url" content="https://freedom-pricer.pages.dev/" />
+  <meta property="og:title" content="自由标价器 · 财富自由需要多少钱 / 现有存款能躺平多少年" />
+  <meta property="og:description" content="内置全球86城2025–2026统计公报基准，30秒测出你的财富自由标价与可躺平年数，一键生成专属段位海报。" />
+  <meta property="og:image" content="https://freedom-pricer.pages.dev/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="自由标价器 · 财富自由需要多少钱 / 现有存款能躺平多少年" />
+  <meta name="twitter:description" content="内置全球86城2025–2026统计公报基准，30秒测出你的财富自由标价与可躺平年数，一键生成专属段位海报。" />
+  <meta name="twitter:image" content="https://freedom-pricer.pages.dev/assets/og-cover.png" />
+  <link rel="canonical" href="https://freedom-pricer.pages.dev/" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/icon-512.png" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23C8432B'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23FAF9F6' font-family='serif' font-weight='900' font-size='34'%3E%E8%87%AA%3C/text%3E%3C/svg%3E" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "自由标价器",
+    "url": "https://freedom-pricer.pages.dev/",
+    "description": "内置全球86城2025–2026统计公报基准，测算财富自由目标本金与现有存款可躺平年数，生成专属段位海报。",
+    "applicationCategory": "FinanceApplication",
+    "operatingSystem": "All",
+    "browserRequirements": "Requires JavaScript",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "CNY"
+    }
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,600;6..96,800&family=Figtree:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,600;6..96,800&family=Figtree:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="css/styles.css?v=20261123v8" />
+</head>
+<body>
+
+  <div class="app-container">
+    <!-- ==================== 顶部品牌与导航栏 ==================== -->
+    <header class="app-header">
+      <div class="brand-wrap">
+        <div class="app-logo" aria-hidden="true">
+          <img src="assets/3d/coin.png" alt="" />
+        </div>
+        <div class="brand-titles">
+          <h1>自由标价器</h1>
+          <p>财富自由需要多少钱 / 现有存款能躺平多少年</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="功能导航">
+        <button type="button" class="nav-tab active" data-tab="calc">核心计算</button>
+        <button type="button" class="nav-tab" data-tab="optimize">段位与减负</button>
+        <button type="button" class="nav-tab" data-tab="reports">权威报告库</button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="btn-pill" id="btn-reset-state" title="清除本地保存的数值，恢复默认方案">重置默认</button>
+        <button type="button" class="btn-pill" id="btn-open-glossary">图解词典</button>
+      </div>
+    </header>
+
+    <!-- ==================== 双核置顶主舞台 ==================== -->
+    <section class="hero-card">
+      <!-- 双核切换开关 -->
+      <div class="core-mode-switch" id="core-mode-switch" role="tablist">
+        <button type="button" class="core-mode-btn active" data-cmode="target">
+          <span>财富自由需要多少钱</span>
+        </button>
+        <button type="button" class="core-mode-btn" data-cmode="runway">
+          <span>现有存款能躺平多少年</span>
+        </button>
+      </div>
+
+      <!-- 核心模式 A：财富自由需要多少钱 -->
+      <div id="hero-pane-target">
+        <div class="hero-top-row">
+          <span class="hero-label">
+            <span>你的财富自由目标本金</span>
+            <button type="button" class="q-btn" data-help="strict_freedom" aria-label="什么是财富自由">?</button>
+          </span>
+
+          <span class="hero-mode-tag">
+            <span id="res-mode-badge">480倍 · 本金永续</span>
+            <button type="button" class="q-btn" data-help="multiplier_480" aria-label="为什么是480倍">?</button>
+          </span>
+        </div>
+
+        <!-- 先说人话，再给数 -->
+        <div class="hero-verdict-line" id="hero-human-verdict">
+          攒够这笔本金就能只花利息不动老本；若设定 85 岁花光仅需 574 万
+        </div>
+
+        <div class="hero-number-row tabular-nums">
+          <div class="hero-number-left">
+            <span class="hero-currency">¥</span>
+            <span class="hero-amount" id="res-total-wan">686.0</span>
+            <span class="hero-unit">万元</span>
+          </div>
+
+          <button type="button" class="hero-rank-pill" id="hero-target-rank-btn" title="点击生成我的自由段位海报">
+            <img src="assets/3d/trophy.png" alt="" />
+            <span class="hero-rank-lvl">目标段位</span>
+            <span id="hero-target-rank-text">新中产标配 · 既要又要体面局</span>
+          </button>
+        </div>
+
+        <div class="hero-summary-line tabular-nums" id="res-summary-line">
+          参考坐标：成都 · 35岁→85岁（余生50年） · 月花 ¥8,000 · 购房 200万 · 1个孩子
+        </div>
+
+        <div class="prop-bar" id="res-prop-bar"></div>
+        <div class="prop-legend" id="res-prop-legend"></div>
+
+        <div class="grid-5-header">
+          <span>快速代入典型生活模板</span>
+          <span style="font-weight:500;">点击下方卡片一键切换</span>
+        </div>
+        <div class="equal-grid-5" id="persona-grid"></div>
+      </div>
+
+      <!-- 核心模式 B：假如你现在有 X 万，能躺平多少年 -->
+      <div id="hero-pane-runway" style="display:none;">
+        <div class="runway-input-bar">
+          <div class="runway-input-head">
+            <span style="font-size:13.5px;font-weight:700;color:var(--ink-primary);display:inline-flex;align-items:center;gap:6px;">
+              <span>假如你现在手头有存款</span>
+              <button type="button" class="q-btn" data-help="runway_days" aria-label="躺平年数怎么算">?</button>
+            </span>
+
+            <div class="num-slot-wrap tabular-nums" style="background:#FFFFFF;">
+              <span class="num-slot-subtotal">现有存款本金</span>
+              <div class="num-slot-right">
+                <input type="number" id="input-savings" class="inline-num-input" min="0" max="100000" step="5" value="80" />
+                <span class="inline-num-unit">万元</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="slider-line" style="margin-bottom:10px;">
+            <input type="range" id="slider-savings" class="clean-slider" min="0" max="2000" step="10" value="80" />
+          </div>
+          <div class="equal-grid-5" id="savings-presets"></div>
+        </div>
+
+        <div class="hero-top-row">
+          <span class="hero-label">
+            <span id="runway-eyebrow">按下方设定的生活计划，边稳健理财边花可躺平</span>
+          </span>
+          <span class="hero-mode-tag tabular-nums" id="runway-end-badge">可从 35 岁躺到 44.4 岁</span>
+        </div>
+
+        <!-- 先说人话，再给数 -->
+        <div class="hero-verdict-line" id="runway-human-verdict">
+          今天递上辞职信，这笔钱足够你从 35 岁体面歇到 44.4 岁
+        </div>
+
+        <div class="hero-number-row tabular-nums">
+          <div class="hero-number-left">
+            <span class="hero-amount" id="runway-years-num">9.4</span>
+            <span class="hero-unit" id="runway-years-unit">年</span>
+          </div>
+
+          <button type="button" class="hero-rank-pill" id="hero-runway-rank-btn" title="点击生成我的自由段位海报">
+            <img src="assets/3d/trophy.png" alt="" />
+            <span class="hero-rank-lvl" id="hero-runway-rank-lvl">Lv.4</span>
+            <span id="hero-runway-rank-text">大理数字散仙 · 精神股东预备役</span>
+          </button>
+        </div>
+
+        <div class="hero-summary-line tabular-nums" id="runway-summary-line">
+          精确折合 9 年 5 个月（共 3,431 天）· 击败了全国 73.3% 的同龄人
+        </div>
+
+        <!-- 签名物件：人生自由刻度尺 -->
+        <div class="freedom-ruler tabular-nums" id="hero-life-ruler"></div>
+
+        <!-- 4 等分躺平收支拆解 -->
+        <div class="prop-legend" id="runway-metrics-grid"></div>
+
+        <!-- 5 等分 + 下拉任选全球 86 城对比 -->
+        <div class="grid-5-header">
+          <span>同样的这笔存款，换个城市能躺平多少年？</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:11.5px;color:var(--ink-secondary);">任选其他城市对比：</span>
+            <select id="compare-city-select" class="mini-city-select" aria-label="任选城市对比躺平年数"></select>
+          </div>
+        </div>
+        <div class="equal-grid-5" id="runway-city-compare"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 1：精装「人生自由账本」核心计算配置 ==================== -->
+    <main class="view-pane active" id="pane-calc">
+      <div class="controls-stack">
+
+        <!-- 00：独立轻巧的可选城市参考条 -->
+        <section class="city-ref-sheet">
+          <div class="row-header">
+            <div class="row-title-area">
+              <span class="ledger-num" aria-hidden="true">00</span>
+              <div class="row-title-stack">
+                <div class="row-title-line">
+                  <h3>城市物价参考</h3>
+                  <span class="optional-badge">仅供参考 · 可选可跳过</span>
+                  <button type="button" class="q-btn" data-help="destination_mode" aria-label="城市参考说明">?</button>
+                </div>
+                <span class="row-sub-hint">仅用于带入当地参考均值；完全可以跳过，直接在下方账本里填自己的金额</span>
+              </div>
+            </div>
+
+            <div class="row-control-right" style="min-width:auto;">
+              <button type="button" class="btn-pill" id="btn-skip-city">
+                跳过参考 / 自己填
+              </button>
+            </div>
+          </div>
+
+          <div id="city-reference-body">
+            <div class="city-picker-grid">
+              <div class="clean-select-wrap">
+                <select id="group-select" class="clean-select" aria-label="选择区域"></select>
+              </div>
+              <div class="clean-select-wrap">
+                <select id="city-select" class="clean-select" aria-label="选择具体城市"></select>
+              </div>
+            </div>
+
+            <div class="city-compact-strip tabular-nums" id="city-snapshot-bar"></div>
+          </div>
+        </section>
+
+        <!-- 01~06：连续精装人生自由账本 -->
+        <div class="ledger-sheet">
+
+          <!-- 01：日常开销 -->
+          <div class="ledger-row">
+            <div class="row-header">
+              <div class="row-title-area">
+                <span class="ledger-num" aria-hidden="true">01</span>
+                <div class="row-title-stack">
+                  <div class="row-title-line">
+                    <h3>日常开销</h3>
+                    <button type="button" class="q-btn" data-help="monthly_expense" aria-label="日常开销说明">?</button>
+                  </div>
+                  <span class="row-sub-hint" id="hint-daily">含餐饮买菜、物业水电与日常休闲</span>
+                </div>
+              </div>
+
+              <div class="row-control-right">
+                <div class="num-slot-wrap tabular-nums">
+                  <span class="num-slot-subtotal" id="subtotal-daily">本金 384万</span>
+                  <div class="num-slot-right">
+                    <input type="number" id="input-expense" class="inline-num-input" min="500" max="1000000" step="100" value="8000" />
+                    <span class="inline-num-unit">元/月</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-body">
+              <div class="slider-line">
+                <input type="range" id="slider-expense" class="clean-slider" min="1000" max="100000" step="500" value="8000" />
+              </div>
+              <div class="equal-grid-5" id="expense-presets"></div>
+            </div>
+          </div>
+
+          <!-- 02：居住方式 -->
+          <div class="ledger-row">
+            <div class="row-header">
+              <div class="row-title-area">
+                <span class="ledger-num" aria-hidden="true">02</span>
+                <div class="row-title-stack">
+                  <div class="row-title-line">
+                    <h3>居住方式</h3>
+                    <button type="button" class="q-btn" data-help="housing_mode" aria-label="居住方式说明">?</button>
+                  </div>
+                  <span class="row-sub-hint" id="hint-housing">自有住房物业费已含在日常开销中</span>
+                </div>
+              </div>
+
+              <div class="row-control-right">
+                <div class="seg-switch seg-cols-3" id="housing-mode-group">
+                  <button type="button" class="seg-opt" data-hmode="own_paid">自有住房</button>
+                  <button type="button" class="seg-opt active" data-hmode="buy">计划买房</button>
+                  <button type="button" class="seg-opt" data-hmode="rent">长期租房</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-body" id="panel-housing-buy">
+              <div class="sub-panel-head">
+                <span class="sub-panel-label">购房或还清房贷预算（滑杆 0~5,000 万，右侧输入框可输更高金额）</span>
+                <div class="num-slot-wrap tabular-nums">
+                  <span class="num-slot-subtotal" id="subtotal-housing-buy">计入本金 200万</span>
+                  <div class="num-slot-right">
+                    <input type="number" id="input-house-price" class="inline-num-input" min="0" max="50000" step="10" value="200" />
+                    <span class="inline-num-unit">万元</span>
+                  </div>
+                </div>
+              </div>
+              <div class="slider-line">
+                <input type="range" id="slider-house-price" class="clean-slider" min="0" max="5000" step="10" value="200" />
+              </div>
+              <div class="equal-grid-5" id="house-presets"></div>
+            </div>
+
+            <div class="row-body" id="panel-housing-rent" style="display:none;">
+              <div class="sub-panel-head">
+                <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+                  <span class="sub-panel-label" id="rent-formula-label">从 35 岁租到 85 岁（共 50 年 / 600 个月）</span>
+                  <div class="seg-switch seg-cols-2" id="rent-calc-mode-group" style="width:210px;height:30px;">
+                    <button type="button" class="seg-opt active" data-rcmode="months" style="font-size:11.5px;">按余生月数实算</button>
+                    <button type="button" class="seg-opt" data-rcmode="invest" style="font-size:11.5px;">理财折现交租</button>
+                  </div>
+                </div>
+
+                <div class="num-slot-wrap tabular-nums">
+                  <span class="num-slot-subtotal" id="subtotal-housing-rent">600个月共 180万</span>
+                  <div class="num-slot-right">
+                    <input type="number" id="input-rent" class="inline-num-input" min="0" max="500000" step="100" value="3000" />
+                    <span class="inline-num-unit">元/月</span>
+                  </div>
+                </div>
+              </div>
+              <div class="slider-line">
+                <input type="range" id="slider-rent" class="clean-slider" min="500" max="50000" step="500" value="3000" />
+              </div>
+              <div class="equal-grid-5" id="rent-presets"></div>
+            </div>
+          </div>
+
+          <!-- 03：子女教育与成家 -->
+          <div class="ledger-row">
+            <div class="row-header">
+              <div class="row-title-area">
+                <span class="ledger-num" aria-hidden="true">03</span>
+                <div class="row-title-stack">
+                  <div class="row-title-line">
+                    <h3>子女教育与成家</h3>
+                    <button type="button" class="q-btn" data-help="child_cost" aria-label="子女教育与成家说明">?</button>
+                  </div>
+                  <span class="row-sub-hint" id="hint-child">支持切换「至18岁成人 / 至22岁大学毕业」，并可选配买房、彩礼或嫁妆支持</span>
+                </div>
+              </div>
+
+              <div class="row-control-right" style="min-width:310px;">
+                <div class="child-selector-bar">
+                  <div class="seg-switch seg-cols-4" id="child-count-grid" style="width:196px;">
+                    <button type="button" class="seg-opt" data-count="0">0个</button>
+                    <button type="button" class="seg-opt active" data-count="1">1个</button>
+                    <button type="button" class="seg-opt" data-count="2">2个</button>
+                    <button type="button" class="seg-opt" data-count="3">3个</button>
+                  </div>
+                  <div class="child-stepper tabular-nums" title="可自由加减或输入更多孩子数量">
+                    <button type="button" class="stepper-btn" id="btn-child-minus" aria-label="减少孩子数量">−</button>
+                    <input type="number" id="input-child-count" class="stepper-input" min="0" max="20" step="1" value="1" aria-label="孩子数量" />
+                    <button type="button" class="stepper-btn" id="btn-child-plus" aria-label="增加孩子数量">+</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-body" id="panel-child-cost">
+              <div class="sub-panel-head">
+                <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+                  <span class="sub-panel-label">单孩抚养教育预算</span>
+                  <div class="seg-switch seg-cols-2" id="child-stage-group" style="width:236px;height:30px;">
+                    <button type="button" class="seg-opt" data-cstage="age18" style="font-size:11.5px;">算至 18 岁成人</button>
+                    <button type="button" class="seg-opt active" data-cstage="age22" style="font-size:11.5px;">算至 22 岁大学毕业</button>
+                  </div>
+                </div>
+
+                <div class="num-slot-wrap tabular-nums">
+                  <span class="num-slot-subtotal" id="subtotal-child">教育 62万/孩</span>
+                  <div class="num-slot-right">
+                    <input type="number" id="input-child-cost" class="inline-num-input" min="0" max="5000" step="5" value="62" />
+                    <span class="inline-num-unit">万/孩</span>
+                  </div>
+                </div>
+              </div>
+              <div class="slider-line">
+                <input type="range" id="slider-child-cost" class="clean-slider" min="20" max="500" step="5" value="62" />
+              </div>
+              <div class="equal-grid-5" id="child-cost-presets"></div>
+
+              <div class="marriage-ext-box">
+                <div class="sub-panel-head" style="margin-bottom:8px;">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span style="font-size:13px;font-weight:700;color:var(--ink-primary);">延展备选：子女婚嫁 / 买房 / 彩礼 / 嫁妆支持</span>
+                    <span class="optional-badge">可选可不选 · 可设为 0</span>
+                  </div>
+
+                  <div class="num-slot-wrap tabular-nums" style="background:#FFFFFF;">
+                    <span class="num-slot-subtotal" id="subtotal-child-marriage">当前 +0万/孩</span>
+                    <div class="num-slot-right">
+                      <input type="number" id="input-child-marriage" class="inline-num-input" min="0" max="10000" step="5" value="0" />
+                      <span class="inline-num-unit">万/孩</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="slider-line">
+                  <input type="range" id="slider-child-marriage" class="clean-slider" min="0" max="1000" step="10" value="0" />
+                </div>
+
+                <div class="equal-grid-5" id="marriage-presets"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 04：医疗与养老储备 -->
+          <div class="ledger-row">
+            <div class="row-header">
+              <div class="row-title-area">
+                <span class="ledger-num" aria-hidden="true">04</span>
+                <div class="row-title-stack">
+                  <div class="row-title-line">
+                    <h3>医疗与养老储备</h3>
+                    <button type="button" class="q-btn" data-help="medical_reserve" aria-label="医疗储备说明">?</button>
+                  </div>
+                  <span class="row-sub-hint">应对重疾特药、晚年护工或前沿抗衰长寿储备（滑杆最高 1,000 万，输入框不限）</span>
+                </div>
+              </div>
+
+              <div class="row-control-right">
+                <div class="num-slot-wrap tabular-nums">
+                  <span class="num-slot-subtotal" id="subtotal-medical">备用 40万</span>
+                  <div class="num-slot-right">
+                    <input type="number" id="input-medical" class="inline-num-input" min="0" max="50000" step="10" value="40" />
+                    <span class="inline-num-unit">万元</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-body">
+              <div class="slider-line">
+                <input type="range" id="slider-medical" class="clean-slider" min="0" max="1000" step="10" value="40" />
+              </div>
+              <div class="equal-grid-5" id="medical-presets"></div>
+            </div>
+          </div>
+
+          <!-- 05：当前年龄与预期寿命 -->
+          <div class="ledger-row">
+            <div class="row-header">
+              <div class="row-title-area">
+                <span class="ledger-num" aria-hidden="true">05</span>
+                <div class="row-title-stack">
+                  <div class="row-title-line">
+                    <h3>当前年龄与预期寿命</h3>
+                    <button type="button" class="q-btn" data-help="life_span" aria-label="年龄与预期寿命说明">?</button>
+                  </div>
+                  <span class="row-sub-hint" id="hint-lifespan">支持 12~85 岁，预期寿命可设至 130 岁（哪怕仅隔 1 年也可测算）</span>
+                </div>
+              </div>
+
+              <div class="row-control-right">
+                <div class="num-slot-wrap tabular-nums" style="justify-content:center;">
+                  <span class="num-slot-subtotal" id="subtotal-lifespan" style="color:var(--ink-primary);font-size:13px;">
+                    现年 35 岁 → 预期 85 岁（余生 50 年）
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-body">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:8px;">
+                    <span style="color:var(--ink-secondary);font-weight:600;">你现在多少岁？（12 ~ 85岁）</span>
+                    <strong class="tabular-nums" id="lbl-current-age" style="font-size:14px;">35 岁</strong>
+                  </div>
+                  <input type="range" id="slider-current-age" class="clean-slider" min="12" max="85" step="1" value="35" />
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:8px;">
+                    <span style="color:var(--ink-secondary);font-weight:600;">预期活到多少岁？（可仅隔1岁，最高130岁）</span>
+                    <strong class="tabular-nums" id="lbl-life-exp" style="font-size:14px;">85 岁</strong>
+                  </div>
+                  <input type="range" id="slider-life-exp" class="clean-slider" min="13" max="130" step="1" value="85" />
+                </div>
+              </div>
+
+              <div class="life-timeline-box tabular-nums" id="life-timeline-box"></div>
+            </div>
+          </div>
+
+          <!-- 06：收益与本金传承标准 -->
+          <div class="ledger-row">
+            <div class="row-header">
+              <div class="row-title-area">
+                <span class="ledger-num" aria-hidden="true">06</span>
+                <div class="row-title-stack">
+                  <div class="row-title-line">
+                    <h3>收益与本金传承标准</h3>
+                    <button type="button" class="q-btn" data-help="die_with_zero" aria-label="计算标准说明">?</button>
+                  </div>
+                  <span class="row-sub-hint" id="badge-current-mult">按 2.5% 抗通胀净收益测算</span>
+                </div>
+              </div>
+
+              <div class="row-control-right" style="min-width:320px;">
+                <div class="seg-switch seg-cols-4" id="engine-grid">
+                  <button type="button" class="seg-opt active" data-fmode="xiaolin_480">480倍永续</button>
+                  <button type="button" class="seg-opt" data-fmode="die_with_zero" id="tag-dwz-mult">340倍花光</button>
+                  <button type="button" class="seg-opt" data-fmode="rule_300">300倍法则</button>
+                  <button type="button" class="seg-opt" data-fmode="custom" id="tag-custom-mult">自定义</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="row-body" id="subpanel-custom" style="display:none;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px;">
+                    <span style="color:var(--ink-secondary);">预期年化理财收益率</span>
+                    <strong class="tabular-nums" id="lbl-custom-nom">4.5%</strong>
+                  </div>
+                  <input type="range" id="slider-custom-nom" class="clean-slider" min="1.5" max="12.0" step="0.1" value="4.5" />
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px;">
+                    <span style="color:var(--ink-secondary);">预期长期年均通胀率</span>
+                    <strong class="tabular-nums" id="lbl-custom-inf">2.0%</strong>
+                  </div>
+                  <input type="range" id="slider-custom-inf" class="clean-slider" min="0.0" max="8.0" step="0.1" value="2.0" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ==================== 底部确认生成自由段位海报大横幅 ==================== -->
+        <div class="poster-cta-card">
+          <div class="poster-cta-text">
+            <h3>算清自己的数字了？印一张专属的「自由段位海报」</h3>
+            <p>内置自由日报、典藏集换卡、留白朱印签三套平面版式，支持自选显隐项与扫码分享</p>
+          </div>
+          <button type="button" class="btn-generate-poster" id="btn-open-pass">
+            <span>确定并生成我的「自由段位海报」</span>
+          </button>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- ==================== 视图 2：段位天梯与全球 86 城躺平速查 ==================== -->
+    <section class="view-pane" id="pane-optimize">
+
+      <div class="section-card">
+        <div class="section-card-head">
+          <div>
+            <h2>同样的存款，在不同城市能躺平多少年？</h2>
+            <p style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">
+              按你当前设定的存款（<strong id="opt-savings-label">80</strong> 万）测算，支持下拉切换全部 7 大区域 86 座城市
+            </p>
+          </div>
+          <select id="all-cities-runway-group" class="mini-city-select" aria-label="选择区域查看各城市躺平年数"></select>
+        </div>
+        <div class="equal-grid-5" id="all-cities-runway-grid"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-card-head">
+          <h2>七大躺平实力段位天梯</h2>
+          <button type="button" class="btn-pill dark" id="btn-optimize-open-poster">生成段位海报</button>
+        </div>
+        <div id="rank-ladder-list"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-card-head">
+          <h2>一键减负方案</h2>
+        </div>
+        <div class="lever-card-list" id="lever-list"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-card-head">
+          <h2>
+            <span>财富自由段位参考尺</span>
+            <button type="button" class="q-btn" data-help="hurun_benchmark" aria-label="胡润标准说明">?</button>
+          </h2>
+        </div>
+        <div id="ruler-list"></div>
+      </div>
+
+    </section>
+
+    <!-- ==================== 视图 3：权威报告与原始数据源 ==================== -->
+    <section class="view-pane" id="pane-reports">
+      <div class="section-card">
+        <div class="section-card-head">
+          <div>
+            <h2>2025–2026 官方统计公报与权威研究报告库</h2>
+            <p style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">点击「查看原表与下载数据」可查阅分项明细并下载完整 CSV 数据报表</p>
+          </div>
+        </div>
+        <div id="reports-list-container"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 合规页脚与数据声明 ==================== -->
+    <footer class="app-footer">
+      <span>自由标价器 · 参考数据源自国家统计局及各地 2025–2026 统计公报与公开宏观研究</span>
+      <span>免责声明：测算结果基于静态复利与公开基准，仅供个人财务规划参考，不构成任何投资建议</span>
+    </footer>
+
+  </div>
+
+  <!-- 底部轻提示 Toast -->
+  <div class="toast-banner" id="toast-banner" role="status" aria-live="polite"></div>
+
+  <!-- ==================== 弹窗 1：图块化通俗解释卡 ==================== -->
+  <div class="modal-overlay" id="modal-explain" role="dialog" aria-modal="true">
+    <div class="sheet-dialog">
+      <button type="button" class="sheet-close" id="btn-close-explain" aria-label="关闭">×</button>
+      <div id="modal-explain-content"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗 2：官方统计公报原表与数据文件核验窗 ==================== -->
+  <div class="modal-overlay" id="modal-doc-viewer" role="dialog" aria-modal="true">
+    <div class="sheet-dialog wide">
+      <button type="button" class="sheet-close" id="btn-close-doc-viewer" aria-label="关闭">×</button>
+      <div id="modal-doc-viewer-content"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗 3：三套专业平面海报引擎（自由日报 / 典藏集换卡 / 留白朱印签） ==================== -->
+  <div class="modal-overlay" id="modal-receipt" role="dialog" aria-modal="true">
+    <div class="sheet-dialog" style="max-width:500px;">
+      <button type="button" class="sheet-close" id="btn-close-receipt" aria-label="关闭">×</button>
+
+      <!-- 三套平面版式切换器 -->
+      <div class="poster-style-tabs" id="poster-style-tabs" role="tablist" aria-label="选择海报版式">
+        <button type="button" class="poster-style-tab active" data-pstyle="daily_paper">自由日报</button>
+        <button type="button" class="poster-style-tab" data-pstyle="trading_card">典藏集换卡</button>
+        <button type="button" class="poster-style-tab" data-pstyle="blank_vertical">留白朱印签</button>
+      </div>
+
+      <!-- 海报显示内容控制器 -->
+      <div class="poster-customizer-bar">
+        <div class="customizer-top">
+          <span class="customizer-title">自定义海报显示项（点选可隐藏或开启）：</span>
+          <button type="button" class="btn-reroll-quote" id="btn-switch-roast">
+            重新抽一遍 / 换一句
+          </button>
+        </div>
+        <div class="customizer-chips" id="poster-toggle-chips">
+          <button type="button" class="toggle-chip active" data-ptoggle="showRunway">显示可躺平年数</button>
+          <button type="button" class="toggle-chip active" data-ptoggle="showTarget">显示自由标价</button>
+          <button type="button" class="toggle-chip active" data-ptoggle="showBeat">显示全国击败率</button>
+          <button type="button" class="toggle-chip active" data-ptoggle="showMeta">显示城市与年龄</button>
+          <button type="button" class="toggle-chip" data-ptoggle="showSavings">显示具体存款额</button>
+        </div>
+      </div>
+
+      <!-- 海报预览区 -->
+      <div id="receipt-render-area"></div>
+
+      <!-- 分享与引流闭环动作栏 -->
+      <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:8px;">
+        <button type="button" class="btn-pill dark" id="btn-download-poster-png" style="height:42px;font-size:13px;">
+          保存高清海报图 (PNG)
+        </button>
+        <button type="button" class="btn-pill" id="btn-copy-share-link" style="height:42px;font-size:13px;">
+          复制分享链接与口令
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/data.js?v=20261123v8"></script>
+  <script src="js/calculator.js?v=20261123v8"></script>
+  <script src="js/qrcode.js?v=20261123v8"></script>
+  <script src="js/app.js?v=20261123v8"></script>
+  <!-- 部署统计接入预留口子：上线后可在此放入 Cloudflare Web Analytics / 百度统计 / Umami script -->
+</body>
+</html>

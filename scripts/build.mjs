@@ -1,0 +1,39 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, "..");
+const distDir = path.join(rootDir, "dist");
+
+const PUBLIC_FILES = [
+  "index.html",
+  "404.html",
+  "_headers",
+  "robots.txt",
+  "sitemap.xml",
+  "manifest.webmanifest"
+];
+
+const PUBLIC_DIRS = ["css", "js", "assets"];
+
+fs.rmSync(distDir, { recursive: true, force: true });
+fs.mkdirSync(distDir, { recursive: true });
+
+for (const rel of PUBLIC_FILES) {
+  const src = path.join(rootDir, rel);
+  if (!fs.existsSync(src)) {
+    throw new Error(`Missing required public file: ${rel}`);
+  }
+  fs.copyFileSync(src, path.join(distDir, rel));
+}
+
+for (const dir of PUBLIC_DIRS) {
+  const srcDir = path.join(rootDir, dir);
+  if (!fs.existsSync(srcDir)) {
+    throw new Error(`Missing required public dir: ${dir}`);
+  }
+  fs.cpSync(srcDir, path.join(distDir, dir), { recursive: true });
+}
+
+console.log(`Built clean static bundle into ${distDir}`);

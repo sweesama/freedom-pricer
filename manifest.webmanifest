@@ -1,0 +1,19 @@
+{
+  "name": "自由标价器 · 财富自由与躺平计算器",
+  "short_name": "自由标价器",
+  "description": "内置全球86城2025–2026统计公报基准，30秒测出你的财富自由标价与现有存款可躺平年数，生成专属段位海报。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#FAF9F6",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
