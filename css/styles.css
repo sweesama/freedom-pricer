@@ -285,7 +285,8 @@ p {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 6px;
 }
 
@@ -302,14 +303,16 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 12px;
+  min-height: 28px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-light);
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* 先说人话，再给数（有立场的单句判断） */
@@ -391,6 +394,8 @@ p {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .hero-summary-line {
@@ -2055,8 +2060,19 @@ p {
     padding-left: 0;
   }
 
+  .hero-card {
+    padding: 18px 16px;
+  }
+
+  .core-mode-btn {
+    font-size: 12.5px;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+
   .row-header,
-  .sub-panel-head {
+  .sub-panel-head,
+  .runway-input-head {
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
