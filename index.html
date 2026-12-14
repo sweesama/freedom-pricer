@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,600;6..96,800&family=Figtree:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,600;6..96,800&family=Figtree:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/styles.css?v=20261214v10" />
+  <link rel="stylesheet" href="css/styles.css?v=20261214v12" />
 </head>
 <body>
 
@@ -76,214 +76,117 @@
       </div>
     </header>
 
-    <!-- ==================== 双核置顶主舞台 ==================== -->
-    <section class="hero-card is-mystery" id="hero-card">
-      <!-- 双核切换开关 -->
-      <div class="core-mode-switch" id="core-mode-switch" role="tablist">
-        <button type="button" class="core-mode-btn active" data-cmode="target">
-          <span>财富自由需要多少钱</span>
-        </button>
-        <button type="button" class="core-mode-btn" data-cmode="runway">
-          <span>现有存款能躺平多少年</span>
-        </button>
-      </div>
-
-      <!-- 汇总计算动画条 -->
-      <div class="hero-calc-ticker" id="hero-calc-ticker" style="display:none;" aria-live="polite"></div>
-
-      <!-- 核心模式 A：财富自由需要多少钱 -->
-      <div id="hero-pane-target">
-        <div class="hero-top-row">
-          <span class="hero-label">
-            <span>你的财富自由目标本金</span>
-            <button type="button" class="q-btn" data-help="strict_freedom" aria-label="什么是财富自由">?</button>
-          </span>
-
-          <span class="hero-mode-tag">
-            <span id="res-mode-badge">480倍 · 本金永续</span>
-            <button type="button" class="q-btn" data-help="multiplier_480" aria-label="为什么是480倍">?</button>
-          </span>
-        </div>
-
-        <!-- 先说人话，再给数 -->
-        <div class="hero-verdict-line" id="hero-human-verdict">
-          选好下方生活账本后点击「开始计算」，揭晓你的真实自由标价
-        </div>
-
-        <div class="hero-number-row tabular-nums">
-          <div class="hero-number-left">
-            <span class="hero-currency">¥</span>
-            <span class="hero-amount" id="res-total-wan">? ? ?</span>
-            <span class="hero-unit">万元</span>
-            <span class="hero-delta-badge" id="hero-delta-badge" style="display:none;"></span>
-          </div>
-
-          <button type="button" class="hero-rank-pill" id="hero-target-rank-btn" title="计算揭晓后可生成自由段位海报">
-            <img src="assets/3d/trophy.png" alt="" />
-            <span class="hero-rank-lvl" id="hero-target-rank-lvl">段位</span>
-            <span id="hero-target-rank-text">待揭晓 · 点击计算解锁段位</span>
-          </button>
-        </div>
-
-        <div class="hero-summary-line tabular-nums" id="res-summary-line">
-          当前已选：成都 · 1人标准 · 35岁→85岁（余生50年） · 月花 ¥8,000 · 购房 200万 · 1个孩子
-        </div>
-
-        <div class="prop-bar" id="res-prop-bar"></div>
-        <div class="prop-legend" id="res-prop-legend"></div>
-
-        <div class="grid-5-header">
-          <span>懒得自己填？选一个最像你的生活样本一键试算</span>
-          <span style="font-weight:500;">也可直接跳过，在下方按自己情况填</span>
-        </div>
-        <div class="equal-grid-5" id="persona-grid"></div>
-      </div>
-
-      <!-- 核心模式 B：假如你现在有 X 万，能躺平多少年 -->
-      <div id="hero-pane-runway" style="display:none;">
-        <div class="runway-input-bar">
-          <div class="runway-input-head">
-            <span style="font-size:13.5px;font-weight:700;color:var(--ink-primary);display:inline-flex;align-items:center;gap:6px;">
-              <span>假如你现在手头有存款</span>
-              <button type="button" class="q-btn" data-help="runway_days" aria-label="躺平年数怎么算">?</button>
-            </span>
-
-            <div class="num-slot-wrap tabular-nums" style="background:#FFFFFF;">
-              <span class="num-slot-subtotal">现有存款本金</span>
-              <div class="num-slot-right">
-                <input type="number" id="input-savings" class="inline-num-input" min="0" max="100000" step="5" value="80" />
-                <span class="inline-num-unit">万元</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="slider-line" style="margin-bottom:10px;">
-            <input type="range" id="slider-savings" class="clean-slider" min="0" max="2000" step="10" value="80" />
-          </div>
-          <div class="equal-grid-5" id="savings-presets"></div>
-        </div>
-
-        <div class="hero-top-row">
-          <span class="hero-label">
-            <span id="runway-eyebrow">按下方设定的生活计划，边稳健理财边花可躺平</span>
-          </span>
-          <span class="hero-mode-tag tabular-nums" id="runway-end-badge">待计算揭晓</span>
-        </div>
-
-        <!-- 先说人话，再给数 -->
-        <div class="hero-verdict-line" id="runway-human-verdict">
-          填写手头存款与下方开销后点击「开始计算」，测测你能体面躺多久
-        </div>
-
-        <div class="hero-number-row tabular-nums">
-          <div class="hero-number-left">
-            <span class="hero-amount" id="runway-years-num">? ?</span>
-            <span class="hero-unit" id="runway-years-unit">年</span>
-            <span class="hero-delta-badge" id="runway-delta-badge" style="display:none;"></span>
-          </div>
-
-          <button type="button" class="hero-rank-pill" id="hero-runway-rank-btn" title="计算揭晓后可生成自由段位海报">
-            <img src="assets/3d/trophy.png" alt="" />
-            <span class="hero-rank-lvl" id="hero-runway-rank-lvl">Lv.?</span>
-            <span id="hero-runway-rank-text">待揭晓 · 点击计算解锁段位</span>
-          </button>
-        </div>
-
-        <div class="hero-summary-line tabular-nums" id="runway-summary-line">
-          点选下方「开始计算并揭晓结果」后展示真实可躺天数与全国击败率
-        </div>
-
-        <!-- 签名物件：人生自由刻度尺 -->
-        <div class="freedom-ruler tabular-nums" id="hero-life-ruler"></div>
-
-        <!-- 4 等分躺平收支拆解 -->
-        <div class="prop-legend" id="runway-metrics-grid"></div>
-
-        <!-- 5 等分 + 下拉任选全球 112 城对比 -->
-        <div class="grid-5-header">
-          <span>同样的这笔存款，换个城市能躺平多少年？</span>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span style="font-size:11.5px;color:var(--ink-secondary);">任选其他城市对比：</span>
-            <select id="compare-city-select" class="mini-city-select" aria-label="任选城市对比躺平年数"></select>
-          </div>
-        </div>
-        <div class="equal-grid-5" id="runway-city-compare"></div>
-      </div>
-
-      <!-- 结果后置交互反馈与一键微调区 -->
-      <div class="result-feedback-dock" id="result-feedback-dock" style="display:none;">
-        <div class="feedback-dock-head">
-          <span class="feedback-title">对这个结果满意吗？</span>
-          <div class="feedback-head-actions">
-            <button type="button" class="feedback-link-btn" id="btn-undo-tune" style="display:none;">撤销上一步</button>
-            <button type="button" class="feedback-link-btn" id="btn-jump-city-compare">对比全国 112 城能躺几年 →</button>
-          </div>
-        </div>
-        <div class="feedback-btn-row">
-          <button type="button" class="feedback-choice-btn" id="btn-fb-too-high">
-            <span class="fb-main">觉得多了 · 砍掉一部分</span>
-            <span class="fb-sub">试算精简开销 / 租房 / 花光</span>
-          </button>
-          <button type="button" class="feedback-choice-btn" id="btn-fb-too-low">
-            <span class="fb-main">觉得少了 · 加点品质预算</span>
-            <span class="fb-sub">加码旅行金 / 医疗金 / 永续</span>
-          </button>
-          <button type="button" class="feedback-choice-btn accent" id="btn-fb-happy">
-            <span class="fb-main">数字很准 · 生成段位海报</span>
-            <span class="fb-sub">印出专属海报发朋友圈</span>
-          </button>
-        </div>
-        <div class="feedback-panel-body" id="feedback-panel-body" style="display:none;"></div>
-      </div>
-    </section>
-
-    <!-- ==================== 视图 1：精装「人生自由账本」核心计算配置 ==================== -->
+    <!-- ==================== 视图 1：从上到下线性计算主流程 ==================== -->
     <main class="view-pane active" id="pane-calc">
       <div class="controls-stack">
 
-        <!-- 00：独立轻巧的可选城市参考条 -->
-        <section class="city-ref-sheet">
-          <div class="row-header">
-            <div class="row-title-area">
-              <span class="ledger-num" aria-hidden="true">00</span>
-              <div class="row-title-stack">
-                <div class="row-title-line">
-                  <h3>城市物价参考</h3>
-                  <span class="optional-badge">仅供参考 · 可选可跳过</span>
-                  <button type="button" class="q-btn" data-help="destination_mode" aria-label="城市参考说明">?</button>
+        <!-- 阶段一：极简悬念开场卡 + 收起式辅助工具栏（默认折叠，不抢 01~06 视线） -->
+        <section class="intro-card is-mystery" id="intro-card">
+          <div class="core-mode-switch" id="core-mode-switch" role="tablist">
+            <button type="button" class="core-mode-btn active" data-cmode="target">
+              <span>财富自由需要多少钱</span>
+            </button>
+            <button type="button" class="core-mode-btn" data-cmode="runway">
+              <span>现有存款能躺平多少年</span>
+            </button>
+          </div>
+
+          <div class="intro-headline-wrap">
+            <div class="intro-headline" id="intro-target-line">
+              从 <strong id="intro-age-range">35 岁到 85 岁</strong>，财富自由需要
+              <span class="intro-mystery-num tabular-nums" id="intro-preview-wan">¥ ? ? ? 万</span>
+            </div>
+            <div class="intro-headline" id="intro-runway-line" style="display:none;">
+              手头 <strong id="intro-sav-val">80 万</strong>存款，按下方计划能躺平
+              <span class="intro-mystery-num tabular-nums" id="intro-preview-years">? ? 年</span>
+            </div>
+            <p class="intro-guide-sub" id="intro-guide-sub">
+              按顺序确认下方 01–06 项，填完点击底部「开始计算」立即揭晓结果
+            </p>
+          </div>
+
+          <!-- 仅「能躺平多少年」模式显示手头存款输入条 -->
+          <div class="runway-input-bar" id="runway-savings-box" style="display:none;margin-top:14px;margin-bottom:0;">
+            <div class="runway-input-head">
+              <span style="font-size:13.5px;font-weight:700;color:var(--ink-primary);display:inline-flex;align-items:center;gap:6px;">
+                <span>你现在手头有多少存款</span>
+                <button type="button" class="q-btn" data-help="runway_days" aria-label="躺平年数怎么算">?</button>
+              </span>
+
+              <div class="num-slot-wrap tabular-nums" style="background:#FFFFFF;">
+                <span class="num-slot-subtotal">现有存款本金</span>
+                <div class="num-slot-right">
+                  <input type="number" id="input-savings" class="inline-num-input" min="0" max="100000" step="5" value="80" />
+                  <span class="inline-num-unit">万元</span>
                 </div>
-                <span class="row-sub-hint">收录 112 个代表样本与县城通用档；搜不到你的城市可直接输入名字按同级城市代入</span>
               </div>
             </div>
 
-            <div class="row-control-right" style="min-width:auto;">
-              <button type="button" class="btn-pill" id="btn-skip-city">
-                跳过参考 / 自己填
-              </button>
+            <div class="slider-line" style="margin-bottom:10px;">
+              <input type="range" id="slider-savings" class="clean-slider" min="0" max="2000" step="10" value="80" />
+            </div>
+            <div class="equal-grid-5" id="savings-presets"></div>
+          </div>
+
+          <!-- 收起式辅助胶囊条：参考城市 + 现成模板（默认双折叠，桌面/手机不占地） -->
+          <div class="intro-helpers-row">
+            <button type="button" class="helper-toggle-pill" id="btn-toggle-city-drawer" aria-expanded="false">
+              <span>参考城市：<strong id="helper-city-name">成都</strong></span>
+              <span class="helper-caret" id="city-drawer-caret">换城市 / 搜县城 ▾</span>
+            </button>
+            <button type="button" class="helper-toggle-pill" id="btn-toggle-persona-drawer" aria-expanded="false">
+              <span>懒得自己填？</span>
+              <span class="helper-caret" id="persona-drawer-caret">选个现成模板 ▾</span>
+            </button>
+          </div>
+
+          <!-- 抽屉 A：城市物价参考与任意县城搜索（默认收起） -->
+          <div class="helper-drawer" id="city-drawer" style="display:none;">
+            <div class="helper-drawer-head">
+              <div>
+                <div class="helper-drawer-title">
+                  <span>城市物价参考</span>
+                  <span class="optional-badge">仅供参考 · 可跳过自己填</span>
+                  <button type="button" class="q-btn" data-help="destination_mode" aria-label="城市参考说明">?</button>
+                </div>
+                <p class="helper-drawer-sub">收录 112 个代表样本与县城通用档；搜不到可直接输老家名字按同级城市代入</p>
+              </div>
+              <button type="button" class="btn-pill" id="btn-skip-city" style="height:30px;font-size:12px;">不用参考，自己填</button>
+            </div>
+
+            <div id="city-reference-body">
+              <div class="city-search-wrap">
+                <input type="text" id="city-search-input" class="city-search-input" autocomplete="off" placeholder="搜任意城市或县城，如：绵阳、保定、老家县城、清迈..." aria-label="搜索城市或输入自定义城市名称" />
+                <button type="button" class="city-search-clear" id="btn-clear-city-search" style="display:none;" aria-label="清空搜索">×</button>
+                <div class="city-search-results" id="city-search-results" style="display:none;"></div>
+              </div>
+
+              <div class="city-picker-grid">
+                <div class="clean-select-wrap">
+                  <select id="group-select" class="clean-select" aria-label="选择区域"></select>
+                </div>
+                <div class="clean-select-wrap">
+                  <select id="city-select" class="clean-select" aria-label="选择具体城市"></select>
+                </div>
+              </div>
+
+              <div class="city-compact-strip tabular-nums" id="city-snapshot-bar"></div>
             </div>
           </div>
 
-          <div id="city-reference-body">
-            <div class="city-search-wrap">
-              <input type="text" id="city-search-input" class="city-search-input" autocomplete="off" placeholder="搜任意城市或县城，如：绵阳、保定、老家县城、清迈..." aria-label="搜索城市或输入自定义城市名称" />
-              <button type="button" class="city-search-clear" id="btn-clear-city-search" style="display:none;" aria-label="清空搜索">×</button>
-              <div class="city-search-results" id="city-search-results" style="display:none;"></div>
-            </div>
-
-            <div class="city-picker-grid">
-              <div class="clean-select-wrap">
-                <select id="group-select" class="clean-select" aria-label="选择区域"></select>
-              </div>
-              <div class="clean-select-wrap">
-                <select id="city-select" class="clean-select" aria-label="选择具体城市"></select>
+          <!-- 抽屉 B：5 大生活模板快选（默认收起） -->
+          <div class="helper-drawer" id="persona-drawer" style="display:none;">
+            <div class="helper-drawer-head">
+              <div>
+                <div class="helper-drawer-title">选一个接近你的生活样本一键试算</div>
+                <p class="helper-drawer-sub">已标明 1人 / 2人 / 家庭口径，点击卡片直接填入并立刻算出结果</p>
               </div>
             </div>
-
-            <div class="city-compact-strip tabular-nums" id="city-snapshot-bar"></div>
+            <div class="equal-grid-5" id="persona-grid"></div>
           </div>
         </section>
 
-        <!-- 01~06：连续精装人生自由账本 -->
+        <!-- 阶段二：01~06 连续精装人生自由账本 -->
         <div class="ledger-sheet">
 
           <!-- 01：日常开销 -->
@@ -598,21 +501,145 @@
 
         </div>
 
-        <!-- ==================== 底部确认计算 / 生成自由段位海报大横幅 ==================== -->
-        <div class="poster-cta-card" id="bottom-cta-card">
-          <div class="poster-cta-text">
-            <h3 id="cta-headline">账本选好了？点击汇总你的自由标价</h3>
-            <p id="cta-subdesc">将依次汇总日常、居住、子女与医疗 4 项本金，揭晓你的段位与全国击败率</p>
+        <!-- 阶段三：账本底部专属「开始计算并揭晓」确认条（紧跟 06 之后，永远不隐身） -->
+        <section class="calc-action-bar" id="calc-action-bar">
+          <div class="calc-bar-left">
+            <div class="calc-bar-title">已选好上方 01–06 项配置：</div>
+            <div class="calc-bar-summary tabular-nums" id="calc-bar-summary">
+              成都 · 1人标准 · 35岁→85岁 · 月花 ¥8,000 · 购房 200万 · 1个孩子
+            </div>
           </div>
-          <div class="cta-btn-group">
-            <button type="button" class="btn-generate-poster" id="btn-calc-reveal">
-              <span>开始计算并揭晓结果</span>
+          <div class="calc-bar-actions">
+            <button type="button" class="btn-pill" id="btn-bar-reset">重置</button>
+            <button type="button" class="btn-calc-primary" id="btn-calc-reveal">
+              我选好了，开始计算并揭晓
             </button>
-            <button type="button" class="btn-generate-poster" id="btn-open-pass" style="display:none;">
+          </div>
+        </section>
+
+        <!-- 阶段四：就地展开的结果报告卡（点击开始计算后直接在此展开，无需回翻顶部） -->
+        <section class="result-stage" id="result-stage" style="display:none;">
+          <!-- 汇总计算动画条 -->
+          <div class="hero-calc-ticker" id="hero-calc-ticker" style="display:none;" aria-live="polite"></div>
+
+          <!-- 模式 A 结果：财富自由需要多少钱 -->
+          <div id="hero-pane-target">
+            <div class="hero-top-row">
+              <span class="hero-label">
+                <span>你的财富自由目标本金</span>
+                <button type="button" class="q-btn" data-help="strict_freedom" aria-label="什么是财富自由">?</button>
+              </span>
+
+              <span class="hero-mode-tag">
+                <span id="res-mode-badge">480倍 · 本金永续</span>
+                <button type="button" class="q-btn" data-help="multiplier_480" aria-label="为什么是480倍">?</button>
+              </span>
+            </div>
+
+            <div class="hero-verdict-line" id="hero-human-verdict">
+              按这套生活方案，攒够这笔钱即可靠稳健利息彻底停工
+            </div>
+
+            <div class="hero-number-row tabular-nums">
+              <div class="hero-number-left">
+                <span class="hero-currency">¥</span>
+                <span class="hero-amount" id="res-total-wan">686.0</span>
+                <span class="hero-unit">万元</span>
+                <span class="hero-delta-badge" id="hero-delta-badge" style="display:none;"></span>
+              </div>
+
+              <button type="button" class="hero-rank-pill" id="hero-target-rank-btn" title="查看自由段位海报">
+                <img src="assets/3d/trophy.png" alt="" />
+                <span class="hero-rank-lvl" id="hero-target-rank-lvl">目标段位</span>
+                <span id="hero-target-rank-text">新中产标配 · 既要又要体面局</span>
+              </button>
+            </div>
+
+            <div class="hero-summary-line tabular-nums" id="res-summary-line">
+              参考坐标：成都 · 1人标准 · 35岁→85岁（余生50年） · 月花 ¥8,000 · 购房 200万 · 1个孩子
+            </div>
+
+            <div class="prop-bar" id="res-prop-bar"></div>
+            <div class="prop-legend" id="res-prop-legend"></div>
+          </div>
+
+          <!-- 模式 B 结果：现有存款能躺平多少年 -->
+          <div id="hero-pane-runway" style="display:none;">
+            <div class="hero-top-row">
+              <span class="hero-label">
+                <span id="runway-eyebrow">按上方设定的生活计划，边稳健理财边花可躺平</span>
+              </span>
+              <span class="hero-mode-tag tabular-nums" id="runway-end-badge">可从 35 岁躺到 44.4 岁</span>
+            </div>
+
+            <div class="hero-verdict-line" id="runway-human-verdict">
+              今天递上辞职信，这笔钱足够你从 35 岁体面歇到 44.4 岁
+            </div>
+
+            <div class="hero-number-row tabular-nums">
+              <div class="hero-number-left">
+                <span class="hero-amount" id="runway-years-num">9.4</span>
+                <span class="hero-unit" id="runway-years-unit">年</span>
+                <span class="hero-delta-badge" id="runway-delta-badge" style="display:none;"></span>
+              </div>
+
+              <button type="button" class="hero-rank-pill" id="hero-runway-rank-btn" title="查看自由段位海报">
+                <img src="assets/3d/trophy.png" alt="" />
+                <span class="hero-rank-lvl" id="hero-runway-rank-lvl">Lv.4</span>
+                <span id="hero-runway-rank-text">大理数字散仙 · 精神股东预备役</span>
+              </button>
+            </div>
+
+            <div class="hero-summary-line tabular-nums" id="runway-summary-line">
+              精确折合 9 年 5 个月 · 躺平实力击败全国同龄人
+            </div>
+
+            <div class="freedom-ruler tabular-nums" id="hero-life-ruler"></div>
+            <div class="prop-legend" id="runway-metrics-grid"></div>
+
+            <div class="grid-5-header">
+              <span>同样的这笔存款，换个城市能躺平多少年？</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span style="font-size:11.5px;color:var(--ink-secondary);">任选其他城市对比：</span>
+                <select id="compare-city-select" class="mini-city-select" aria-label="任选城市对比躺平年数"></select>
+              </div>
+            </div>
+            <div class="equal-grid-5" id="runway-city-compare"></div>
+          </div>
+
+          <!-- 结果不满意？加减预算再体验（仅 2 个微调方向 + 撤销，不与海报按钮重复） -->
+          <div class="result-feedback-dock" id="result-feedback-dock">
+            <div class="feedback-dock-head">
+              <span class="feedback-title">觉得算多了还是算少了？点一下试试看变化</span>
+              <div class="feedback-head-actions">
+                <button type="button" class="feedback-link-btn" id="btn-undo-tune" style="display:none;">撤销上一步</button>
+                <button type="button" class="feedback-link-btn" id="btn-jump-city-compare">对比全国 112 城能躺几年 →</button>
+              </div>
+            </div>
+            <div class="feedback-btn-row">
+              <button type="button" class="feedback-choice-btn" id="btn-fb-too-high">
+                <span class="fb-main">觉得多了 · 砍掉一部分</span>
+                <span class="fb-sub">试算精简开销 / 租房 / 活到预期寿命花光</span>
+              </button>
+              <button type="button" class="feedback-choice-btn" id="btn-fb-too-low">
+                <span class="fb-main">觉得少了 · 加点品质预算</span>
+                <span class="fb-sub">加码旅行爱好金 / 医疗金 / 本金永续</span>
+              </button>
+            </div>
+            <div class="feedback-panel-body" id="feedback-panel-body" style="display:none;"></div>
+          </div>
+
+          <!-- 全页唯一：生成专属段位海报入口 -->
+          <div class="result-poster-footer">
+            <div>
+              <div class="result-poster-title">数字核对满意了？印一张专属「自由段位海报」</div>
+              <div class="result-poster-sub">内置自由日报、典藏集换卡、留白朱印签三套平面版式，支持自选显隐与扫码分享</div>
+            </div>
+            <button type="button" class="btn-generate-poster" id="btn-open-pass">
               <span>生成我的「自由段位海报」</span>
             </button>
           </div>
-        </div>
+        </section>
 
       </div>
     </main>
@@ -683,19 +710,6 @@
 
   </div>
 
-  <!-- 悬浮底部快捷计算栏（仅核心计算视图显示） -->
-  <div class="sticky-calc-dock" id="sticky-calc-dock" aria-label="快捷计算栏">
-    <div class="sticky-dock-inner">
-      <div class="sticky-dock-info tabular-nums" id="sticky-dock-summary">
-        成都 · 1人 · 月花 ¥8,000 · 购房 200万
-      </div>
-      <div class="sticky-dock-actions">
-        <button type="button" class="btn-dock-reset" id="btn-dock-reset">重置</button>
-        <button type="button" class="btn-dock-primary" id="btn-dock-primary">开始计算并揭晓</button>
-      </div>
-    </div>
-  </div>
-
   <!-- 底部轻提示 Toast -->
   <div class="toast-banner" id="toast-banner" role="status" aria-live="polite"></div>
 
@@ -759,10 +773,10 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=20261214v10"></script>
-  <script src="js/calculator.js?v=20261214v11"></script>
-  <script src="js/qrcode.js?v=20261214v10"></script>
-  <script src="js/app.js?v=20261214v10"></script>
+  <script src="js/data.js?v=20261214v12"></script>
+  <script src="js/calculator.js?v=20261214v12"></script>
+  <script src="js/qrcode.js?v=20261214v12"></script>
+  <script src="js/app.js?v=20261214v12"></script>
   <!-- 部署统计接入预留口子：上线后可在此放入 Cloudflare Web Analytics / 百度统计 / Umami script -->
 </body>
 </html>

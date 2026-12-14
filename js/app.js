@@ -80,7 +80,7 @@ window.FREEDOM_SHARE_CONFIG = {
 (function () {
   const DATA = window.FREEDOM_DATA;
   const CALC = window.FreedomCalculator;
-  const STORAGE_KEY = "freedom_pricer_state_v10";
+  const STORAGE_KEY = "freedom_pricer_state_v11";
 
   const DEFAULT_STATE = {
     isCalculated: false,
@@ -134,8 +134,16 @@ window.FREEDOM_SHARE_CONFIG = {
   let calcTickerTimers = [];
   let prevStateSnapshot = null;
   let feedbackMode = ""; // "" | "cut" | "upgrade"
-  let activeDeltaTargetWan = null;
-  let activeDeltaRunwayYears = null;
+  let activeDrawer = ""; // "" | "city" | "persona"
+  let isDirty = false;
+  let lastRevealedTargetWan = 0;
+  let lastRevealedRunwayYears = 0;
+
+  function markDirtyIfCalculated() {
+    if (state.isCalculated) {
+      isDirty = true;
+    }
+  }
 
   function showToast(message) {
     const el = document.getElementById("toast-banner");
@@ -203,8 +211,10 @@ window.FREEDOM_SHARE_CONFIG = {
     clearCalcAnimation();
     prevStateSnapshot = null;
     feedbackMode = "";
-    activeDeltaTargetWan = null;
-    activeDeltaRunwayYears = null;
+    activeDrawer = "";
+    isDirty = false;
+    lastRevealedTargetWan = 0;
+    lastRevealedRunwayYears = 0;
     try {
       if (typeof localStorage !== "undefined") {
         localStorage.removeItem(STORAGE_KEY);
@@ -224,7 +234,8 @@ window.FREEDOM_SHARE_CONFIG = {
     if (searchRes) searchRes.style.display = "none";
     syncInputsFromState();
     updateAll();
-    showToast("已清除本地记录并恢复默认悬念状态");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    showToast("已恢复默认悬念状态");
   }
 
   function refreshDataFreshnessLabels() {
@@ -278,7 +289,15 @@ window.FREEDOM_SHARE_CONFIG = {
     updateAll();
     loadRemoteBenchmarks();
     if (loadedFromShare) {
-      showToast("已载入分享方案，可直接调整数字再点击计算");
+      lastRevealedTargetWan = lastResult ? lastResult.totalWan : 0;
+      lastRevealedRunwayYears = lastResult ? lastResult.runway.investYears : 0;
+      showToast("已载入分享方案，下方可直接查看结果与微调");
+      setTimeout(() => {
+        document.getElementById("result-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 160);
+    } else if (state.isCalculated && lastResult) {
+      lastRevealedTargetWan = lastResult.totalWan;
+      lastRevealedRunwayYears = lastResult.runway.investYears;
     }
   }
 
@@ -587,6 +606,43 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("hero-pane-runway").style.display =
       state.coreMode === "runway" ? "block" : "none";
 
+    const introTarget = document.getElementById("intro-target-line");
+    const introRunway = document.getElementById("intro-runway-line");
+    const runwaySavBox = document.getElementById("runway-savings-box");
+    if (introTarget) introTarget.style.display = state.coreMode === "target" ? "block" : "none";
+    if (introRunway) introRunway.style.display = state.coreMode === "runway" ? "block" : "none";
+    if (runwaySavBox) runwaySavBox.style.display = state.coreMode === "runway" ? "block" : "none";
+
+    // 同步收起式辅助抽屉状态
+    const cityDrawer = document.getElementById("city-drawer");
+    const personaDrawer = document.getElementById("persona-drawer");
+    const btnCityDrawer = document.getElementById("btn-toggle-city-drawer");
+    const btnPersonaDrawer = document.getElementById("btn-toggle-persona-drawer");
+    const cityCaret = document.getElementById("city-drawer-caret");
+    const personaCaret = document.getElementById("persona-drawer-caret");
+    const helperCityName = document.getElementById("helper-city-name");
+
+    if (cityDrawer) cityDrawer.style.display = activeDrawer === "city" ? "block" : "none";
+    if (personaDrawer) personaDrawer.style.display = activeDrawer === "persona" ? "block" : "none";
+    if (btnCityDrawer) {
+      btnCityDrawer.classList.toggle("active", activeDrawer === "city");
+      btnCityDrawer.setAttribute("aria-expanded", String(activeDrawer === "city"));
+    }
+    if (btnPersonaDrawer) {
+      btnPersonaDrawer.classList.toggle("active", activeDrawer === "persona");
+      btnPersonaDrawer.setAttribute("aria-expanded", String(activeDrawer === "persona"));
+    }
+    if (cityCaret) cityCaret.textContent = activeDrawer === "city" ? "收起 ▴" : "换城市 / 搜县城 ▾";
+    if (personaCaret) personaCaret.textContent = activeDrawer === "persona" ? "收起 ▴" : "选个现成模板 ▾";
+    if (helperCityName) {
+      const { city } = CALC.findCity(state.groupId, state.cityId);
+      helperCityName.textContent = state.customCityName
+        ? state.customCityName
+        : state.isCitySkipped
+        ? "自己填 / 不参考"
+        : city.name;
+    }
+
     document.querySelectorAll("#persona-grid .grid-tile-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.persona === state.activePersona);
     });
@@ -595,7 +651,7 @@ window.FREEDOM_SHARE_CONFIG = {
     const skipBtn = document.getElementById("btn-skip-city");
     if (cityRefBody && skipBtn) {
       cityRefBody.style.display = state.isCitySkipped ? "none" : "block";
-      skipBtn.textContent = state.isCitySkipped ? "展开城市物价参考" : "跳过参考 / 自己填";
+      skipBtn.textContent = state.isCitySkipped ? "展开城市参考" : "不用参考，自己填";
       skipBtn.classList.toggle("dark", state.isCitySkipped);
     }
 
@@ -707,54 +763,52 @@ window.FREEDOM_SHARE_CONFIG = {
     updateAllSliderFills();
   }
 
-  function updateStickyAndCtaBar(res) {
-    const heroCard = document.getElementById("hero-card");
-    if (heroCard) heroCard.classList.toggle("is-mystery", !state.isCalculated);
-
+  function updateActionBarAndStages(res) {
     const isCalc = Boolean(state.isCalculated);
-    const ctaHead = document.getElementById("cta-headline");
-    const ctaSub = document.getElementById("cta-subdesc");
+    const introCard = document.getElementById("intro-card");
+    const resultStage = document.getElementById("result-stage");
+    const ageRangeEl = document.getElementById("intro-age-range");
+    const savValEl = document.getElementById("intro-sav-val");
+    const prevWanEl = document.getElementById("intro-preview-wan");
+    const prevYearsEl = document.getElementById("intro-preview-years");
+    const guideSubEl = document.getElementById("intro-guide-sub");
+
+    if (introCard) introCard.classList.toggle("is-mystery", !isCalc);
+    if (resultStage) resultStage.style.display = isCalc ? "block" : "none";
+    if (ageRangeEl) ageRangeEl.textContent = `${res.currentAge} 岁到 ${res.lifeExpectancy} 岁`;
+    if (savValEl) savValEl.textContent = `${res.runway.savingsWan} 万`;
+    if (prevWanEl) {
+      prevWanEl.textContent = isCalc ? `¥ ${res.totalWan.toFixed(1)} 万` : "¥ ? ? ? 万";
+    }
+    if (prevYearsEl) {
+      prevYearsEl.textContent = !isCalc
+        ? "? ? 年"
+        : res.runway.isPerpetual
+        ? "永久躺平"
+        : `${res.runway.investYears.toFixed(1)} 年`;
+    }
+    if (guideSubEl) {
+      guideSubEl.textContent = isCalc
+        ? "已为你算清下方各项本金与自由度；修改下方 01–06 项可随时重新计算"
+        : "按顺序确认下方 01–06 项，填完点击底部「开始计算」立即揭晓结果";
+    }
+
+    const barSummary = document.getElementById("calc-bar-summary");
     const btnReveal = document.getElementById("btn-calc-reveal");
-    const btnPoster = document.getElementById("btn-open-pass");
-
-    if (ctaHead && ctaSub && btnReveal && btnPoster) {
+    if (barSummary) {
+      barSummary.textContent = res.oneLineSummary.replace("参考坐标：", "");
+    }
+    if (btnReveal) {
       if (!isCalc) {
-        ctaHead.textContent = "账本选好了？点击汇总你的自由标价";
-        ctaSub.textContent = "将依次汇总日常、居住、子女与医疗 4 项本金，揭晓你的段位与全国击败率";
-        btnReveal.style.display = "inline-flex";
-        btnPoster.style.display = "none";
+        btnReveal.textContent = "我选好了，开始计算并揭晓";
+        btnReveal.classList.remove("is-synced");
+      } else if (isDirty) {
+        btnReveal.textContent = "参数已修改 · 重新计算看变化";
+        btnReveal.classList.remove("is-synced");
       } else {
-        ctaHead.textContent = "算清自己的数字了？印一张专属的「自由段位海报」";
-        ctaSub.textContent = "内置自由日报、典藏集换卡、留白朱印签三套平面版式，支持自选显隐项与扫码分享";
-        btnReveal.style.display = "none";
-        btnPoster.style.display = "inline-flex";
+        btnReveal.textContent = "重新计算";
+        btnReveal.classList.add("is-synced");
       }
-    }
-
-    const dockSummary = document.getElementById("sticky-dock-summary");
-    const dockPrimary = document.getElementById("btn-dock-primary");
-    if (dockSummary) {
-      const hhTxt = state.householdType === "couple" ? "2人/家庭" : "1人";
-      const houseTxt =
-        state.housingMode === "own_paid"
-          ? "自有房"
-          : state.housingMode === "buy"
-          ? `购房${state.housePriceWan}万`
-          : `月租¥${Number(state.monthlyRent).toLocaleString()}`;
-      dockSummary.textContent = isCalc
-        ? `${res.displayCityName} · ${hhTxt} · 已揭晓：¥${res.totalWan.toFixed(0)}万 / 可躺${res.runway.isPerpetual ? "永久" : `${res.runway.investYears.toFixed(1)}年`}`
-        : `已选：${res.displayCityName} · ${hhTxt} · 月花¥${Number(state.monthlyExpense).toLocaleString()} · ${houseTxt}`;
-    }
-    if (dockPrimary) {
-      dockPrimary.textContent = isCalc ? "生成我的「自由段位海报」" : "开始计算并揭晓";
-      dockPrimary.classList.toggle("is-dark", isCalc);
-    }
-
-    const stickyDock = document.getElementById("sticky-calc-dock");
-    if (stickyDock) {
-      const calcPaneActive = document.getElementById("pane-calc")?.classList.contains("active");
-      const anyModalOpen = Boolean(document.querySelector(".modal-overlay.open"));
-      stickyDock.style.display = calcPaneActive && !anyModalOpen ? "block" : "none";
     }
   }
 
@@ -849,6 +903,7 @@ window.FREEDOM_SHARE_CONFIG = {
   function runCalculateAnimation(options = {}) {
     clearCalcAnimation();
     state.isCalculated = true;
+    isDirty = false;
     const fromTargetWan = Number.isFinite(options.fromTargetWan) ? options.fromTargetWan : 0;
     const fromRunwayYears = Number.isFinite(options.fromRunwayYears) ? options.fromRunwayYears : 0;
     const showDelta = fromTargetWan > 0 || fromRunwayYears > 0;
@@ -857,12 +912,9 @@ window.FREEDOM_SHARE_CONFIG = {
     const res = lastResult;
     if (!res) return;
 
-    const heroCard = document.getElementById("hero-card");
-    if (heroCard && !options.noScroll) {
-      const rect = heroCard.getBoundingClientRect();
-      if (rect.top < 0 || rect.top > window.innerHeight * 0.45) {
-        heroCard.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+    const resultStage = document.getElementById("result-stage");
+    if (resultStage && !options.noScroll) {
+      resultStage.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
     const ticker = document.getElementById("hero-calc-ticker");
@@ -873,15 +925,13 @@ window.FREEDOM_SHARE_CONFIG = {
 
     if (deltaHeroEl) deltaHeroEl.style.display = "none";
     if (deltaRunwayEl) deltaRunwayEl.style.display = "none";
-    activeDeltaTargetWan = null;
-    activeDeltaRunwayYears = null;
 
     if (ticker) {
       const stages = [
         "正在汇总 01 日常开销（" + (state.householdType === "couple" ? "2人/家庭口径" : "1人口径") + "）…",
         "正在汇总 02 居住成本（" + res.breakdown[1].detail + "）…",
         "正在汇总 03 子女与成家 + 04 医疗养老安全垫…",
-        "生成最终自由标价与段位评估"
+        "汇总完成：已揭晓你的自由标价与段位"
       ];
       ticker.style.display = "flex";
       ticker.innerHTML = `<span>${stages[0]}</span><span class="tabular-nums">Step 1/4</span>`;
@@ -902,6 +952,8 @@ window.FREEDOM_SHARE_CONFIG = {
 
     const toTargetWan = res.totalWan;
     const toRunwayYears = res.runway.isPerpetual ? res.remainingLifeYears : res.runway.investYears;
+    lastRevealedTargetWan = toTargetWan;
+    lastRevealedRunwayYears = toRunwayYears;
     const duration = 740;
     const startTs = performance.now();
 
@@ -934,22 +986,16 @@ window.FREEDOM_SHARE_CONFIG = {
 
         if (showDelta) {
           const diffWan = toTargetWan - fromTargetWan;
-          if (Math.abs(diffWan) >= 0.5) {
-            activeDeltaTargetWan = diffWan;
-            if (deltaHeroEl) {
-              deltaHeroEl.textContent = `${diffWan < 0 ? "" : "+"}${diffWan.toFixed(1)} 万`;
-              deltaHeroEl.className = `hero-delta-badge ${diffWan < 0 ? "is-down" : "is-up"}`;
-              deltaHeroEl.style.display = "inline-flex";
-            }
+          if (Math.abs(diffWan) >= 0.5 && deltaHeroEl) {
+            deltaHeroEl.textContent = `${diffWan < 0 ? "" : "+"}${diffWan.toFixed(1)} 万`;
+            deltaHeroEl.className = `hero-delta-badge ${diffWan < 0 ? "is-down" : "is-up"}`;
+            deltaHeroEl.style.display = "inline-flex";
           }
           const diffYears = toRunwayYears - fromRunwayYears;
-          if (!res.runway.isPerpetual && Math.abs(diffYears) >= 0.1) {
-            activeDeltaRunwayYears = diffYears;
-            if (deltaRunwayEl) {
-              deltaRunwayEl.textContent = `${diffYears > 0 ? "+" : ""}${diffYears.toFixed(1)} 年`;
-              deltaRunwayEl.className = `hero-delta-badge ${diffYears > 0 ? "is-down" : "is-up"}`;
-              deltaRunwayEl.style.display = "inline-flex";
-            }
+          if (!res.runway.isPerpetual && Math.abs(diffYears) >= 0.1 && deltaRunwayEl) {
+            deltaRunwayEl.textContent = `${diffYears > 0 ? "+" : ""}${diffYears.toFixed(1)} 年`;
+            deltaRunwayEl.className = `hero-delta-badge ${diffYears > 0 ? "is-down" : "is-up"}`;
+            deltaRunwayEl.style.display = "inline-flex";
           }
         }
       }
@@ -1288,12 +1334,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
     const gapPct = Math.max(0, 100 - pastPctRuler - runwayPctRuler);
     const dwzCalloutHtml = !isCalc
-      ? `
-      <div class="dwz-Banner">
-        <div style="font-size:12.5px;color:var(--ink-secondary);">
-          点击下方「开始计算并揭晓结果」后，将自动比对<strong>本金永续</strong>与<strong>${res.lifeExpectancy} 岁花光本金</strong>两种算法的资金差额。
-        </div>
-      </div>`
+      ? ""
       : state.formulaMode !== "die_with_zero" && res.savedByDwzWan >= 5
       ? `
       <div class="dwz-Banner">
@@ -1313,24 +1354,30 @@ window.FREEDOM_SHARE_CONFIG = {
       </div>
     `;
 
-    document.getElementById("life-timeline-box").innerHTML = `
-      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-secondary);flex-wrap:wrap;gap:6px;">
-        <span>0岁 — 已走过 <strong>${res.currentAge} 年</strong></span>
-        <span style="color:var(--ink-primary);font-weight:700;">
-          ${isCalc ? `现有 ${rw.savingsWan} 万存款可躺平 <strong>${rw.isPerpetual ? `${res.remainingLifeYears} 年+（直达${res.lifeExpectancy}岁）` : `${rw.investYears} 年（躺到 ${rw.layFlatUntilAge} 岁）`}</strong>` : `当前设定：存款 ${rw.savingsWan} 万（计算后标出可躺岁数）`}
-        </span>
-        <span>预期终点 <strong>${res.lifeExpectancy} 岁（余生 ${res.remainingLifeYears} 年）</strong></span>
-      </div>
-      <div class="life-bar-track">
-        <div class="life-seg-past" style="width:${pastPctRuler}%;" title="已走过 ${res.currentAge} 年"></div>
-        <div class="life-seg-runway" style="width:${runwayPctRuler}%;" title="现有存款可覆盖 ${runwaySpanYears.toFixed(1)} 年"></div>
-        <div class="life-seg-gap" style="width:${gapPct}%;" title="剩余人生待覆盖跨度"></div>
-      </div>
-      ${dwzCalloutHtml}
-    `;
+    const lifeTimelineBox = document.getElementById("life-timeline-box");
+    if (lifeTimelineBox) {
+      lifeTimelineBox.style.display = isCalc ? "block" : "none";
+      if (isCalc) {
+        lifeTimelineBox.innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-secondary);flex-wrap:wrap;gap:6px;">
+            <span>0岁 — 已走过 <strong>${res.currentAge} 年</strong></span>
+            <span style="color:var(--ink-primary);font-weight:700;">
+              现有 ${rw.savingsWan} 万存款可躺平 <strong>${rw.isPerpetual ? `${res.remainingLifeYears} 年+（直达${res.lifeExpectancy}岁）` : `${rw.investYears} 年（躺到 ${rw.layFlatUntilAge} 岁）`}</strong>
+            </span>
+            <span>预期终点 <strong>${res.lifeExpectancy} 岁（余生 ${res.remainingLifeYears} 年）</strong></span>
+          </div>
+          <div class="life-bar-track">
+            <div class="life-seg-past" style="width:${pastPctRuler}%;" title="已走过 ${res.currentAge} 年"></div>
+            <div class="life-seg-runway" style="width:${runwayPctRuler}%;" title="现有存款可覆盖 ${runwaySpanYears.toFixed(1)} 年"></div>
+            <div class="life-seg-gap" style="width:${gapPct}%;" title="剩余人生待覆盖跨度"></div>
+          </div>
+          ${dwzCalloutHtml}
+        `;
+      }
+    }
 
     renderFeedbackPanel(res);
-    updateStickyAndCtaBar(res);
+    updateActionBarAndStages(res);
     renderAllCitiesRunwayGrid(res);
     renderRankLadder(res.rankInfo.runwayRank);
     renderLevers(res.levers);
@@ -1548,7 +1595,6 @@ window.FREEDOM_SHARE_CONFIG = {
     `;
 
     modal.classList.add("open");
-    if (lastResult) updateStickyAndCtaBar(lastResult);
   }
 
   function exportAllCitiesCSV() {
@@ -1693,7 +1739,6 @@ window.FREEDOM_SHARE_CONFIG = {
     }
 
     modal.classList.add("open");
-    if (lastResult) updateStickyAndCtaBar(lastResult);
   }
 
   // 生成标准 ISO/IEC 18004 真二维码 SVG 矩阵（含 Quiet Zone 白边，手机相机与微信可真实扫描）
@@ -1927,7 +1972,6 @@ window.FREEDOM_SHARE_CONFIG = {
     }
     renderPosterModalContent();
     document.getElementById("modal-receipt").classList.add("open");
-    updateStickyAndCtaBar(lastResult);
   }
 
   // Canvas 通用工具：自动换行拆分
@@ -2395,6 +2439,7 @@ window.FREEDOM_SHARE_CONFIG = {
         ? Math.round(city.childCostWan * 0.78)
         : city.childCostWan;
     state.medicalReserveWan = city.medicalReserveWan;
+    markDirtyIfCalculated();
     syncInputsFromState();
     updateAll();
   }
@@ -2454,36 +2499,37 @@ window.FREEDOM_SHARE_CONFIG = {
         document.getElementById("pane-calc").classList.toggle("active", tab === "calc");
         document.getElementById("pane-optimize").classList.toggle("active", tab === "optimize");
         document.getElementById("pane-reports").classList.toggle("active", tab === "reports");
-        if (lastResult) updateStickyAndCtaBar(lastResult);
       });
+    });
+
+    document.getElementById("btn-toggle-city-drawer").addEventListener("click", () => {
+      activeDrawer = activeDrawer === "city" ? "" : "city";
+      syncInputsFromState();
+    });
+
+    document.getElementById("btn-toggle-persona-drawer").addEventListener("click", () => {
+      activeDrawer = activeDrawer === "persona" ? "" : "persona";
+      syncInputsFromState();
     });
 
     document.getElementById("btn-open-glossary").addEventListener("click", () => {
       openExplainModal(null);
-      if (lastResult) updateStickyAndCtaBar(lastResult);
     });
 
     document.getElementById("btn-inline-glossary").addEventListener("click", () => {
       openExplainModal(null);
-      if (lastResult) updateStickyAndCtaBar(lastResult);
     });
 
     document.getElementById("btn-reset-state").addEventListener("click", resetStateToDefault);
-    document.getElementById("btn-dock-reset").addEventListener("click", resetStateToDefault);
+    document.getElementById("btn-bar-reset").addEventListener("click", resetStateToDefault);
 
     document.getElementById("btn-calc-reveal").addEventListener("click", () => {
-      runCalculateAnimation({ fromTargetWan: 0, fromRunwayYears: 0 });
+      const fromWan = state.isCalculated ? lastRevealedTargetWan : 0;
+      const fromYears = state.isCalculated ? lastRevealedRunwayYears : 0;
+      runCalculateAnimation({ fromTargetWan: fromWan, fromRunwayYears: fromYears });
     });
 
-    document.getElementById("btn-dock-primary").addEventListener("click", () => {
-      if (!state.isCalculated) {
-        runCalculateAnimation({ fromTargetWan: 0, fromRunwayYears: 0 });
-      } else {
-        openPassModal();
-      }
-    });
-
-    // 结果后置反馈区：觉得多了 / 觉得少了 / 数字很准 / 撤销 / 去对比 112 城
+    // 结果后置反馈区：觉得多了 / 觉得少了 / 撤销 / 去对比 112 城
     document.getElementById("btn-fb-too-high").addEventListener("click", () => {
       feedbackMode = feedbackMode === "cut" ? "" : "cut";
       if (lastResult) renderFeedbackPanel(lastResult);
@@ -2493,8 +2539,6 @@ window.FREEDOM_SHARE_CONFIG = {
       feedbackMode = feedbackMode === "upgrade" ? "" : "upgrade";
       if (lastResult) renderFeedbackPanel(lastResult);
     });
-
-    document.getElementById("btn-fb-happy").addEventListener("click", openPassModal);
 
     document.getElementById("btn-undo-tune").addEventListener("click", () => {
       if (!prevStateSnapshot) return;
@@ -2514,7 +2558,6 @@ window.FREEDOM_SHARE_CONFIG = {
       document.getElementById("pane-calc").classList.remove("active");
       document.getElementById("pane-optimize").classList.add("active");
       document.getElementById("pane-reports").classList.remove("active");
-      if (lastResult) updateStickyAndCtaBar(lastResult);
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
@@ -2540,6 +2583,8 @@ window.FREEDOM_SHARE_CONFIG = {
       applyCityConfig(gId, cId, customName);
       citySearchInput.value = customName ? customName : CALC.findCity(gId, cId).city.name;
       citySearchRes.style.display = "none";
+      activeDrawer = "";
+      syncInputsFromState();
       showToast(
         customName
           ? `已按「${customName}」套用同能级参考基准`
@@ -2553,6 +2598,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!btn) return;
       state.householdType = btn.dataset.hhtype === "couple" ? "couple" : "solo";
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2570,7 +2616,6 @@ window.FREEDOM_SHARE_CONFIG = {
       if (e.key === "Escape") {
         document.querySelectorAll(".modal-overlay.open").forEach((m) => m.classList.remove("open"));
         if (citySearchRes) citySearchRes.style.display = "none";
-        if (lastResult) updateStickyAndCtaBar(lastResult);
       }
     });
 
@@ -2625,6 +2670,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("btn-skip-city").addEventListener("click", () => {
       state.isCitySkipped = !state.isCitySkipped;
       if (state.isCitySkipped) state.customCityName = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2719,7 +2765,6 @@ window.FREEDOM_SHARE_CONFIG = {
 
       if (e.target.id === "btn-got-it" || e.target.id === "btn-close-explain" || e.target.id === "modal-explain") {
         document.getElementById("modal-explain").classList.remove("open");
-        if (lastResult) updateStickyAndCtaBar(lastResult);
         return;
       }
 
@@ -2729,13 +2774,11 @@ window.FREEDOM_SHARE_CONFIG = {
         e.target.id === "modal-doc-viewer"
       ) {
         document.getElementById("modal-doc-viewer").classList.remove("open");
-        if (lastResult) updateStickyAndCtaBar(lastResult);
         return;
       }
 
       if (e.target.id === "btn-close-receipt" || e.target.id === "modal-receipt") {
         document.getElementById("modal-receipt").classList.remove("open");
-        if (lastResult) updateStickyAndCtaBar(lastResult);
         return;
       }
 
@@ -2759,8 +2802,9 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!chip) return;
       const persona = DATA.personas.find((p) => p.id === chip.dataset.persona);
       if (persona) {
-        const prevWan = state.isCalculated && lastResult ? lastResult.totalWan : 0;
-        const prevYears = state.isCalculated && lastResult ? lastResult.runway.investYears : 0;
+        const prevWan = state.isCalculated && lastResult ? lastRevealedTargetWan : 0;
+        const prevYears = state.isCalculated && lastResult ? lastRevealedRunwayYears : 0;
+        activeDrawer = "";
         state.activePersona = persona.id;
         state.customCityName = "";
         state.isCitySkipped = false;
@@ -2768,7 +2812,7 @@ window.FREEDOM_SHARE_CONFIG = {
         state.marriagePanelOpen = false;
         Object.assign(state, persona.config);
         syncInputsFromState();
-        runCalculateAnimation({ fromTargetWan: prevWan, fromRunwayYears: prevYears, noScroll: true });
+        runCalculateAnimation({ fromTargetWan: prevWan, fromRunwayYears: prevYears });
       }
     });
 
@@ -2778,6 +2822,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!chip) return;
       state.monthlyExpense = Number(chip.dataset.expVal);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2785,6 +2830,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("slider-expense").addEventListener("input", (e) => {
       state.monthlyExpense = Number(e.target.value);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2793,6 +2839,7 @@ window.FREEDOM_SHARE_CONFIG = {
       state.monthlyExpense = Math.max(0, Number(e.target.value) || 0);
       state.activePersona = "";
       document.getElementById("slider-expense").value = Math.min(100000, state.monthlyExpense);
+      markDirtyIfCalculated();
       updateAll();
     });
 
@@ -2802,6 +2849,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!btn) return;
       state.housingMode = btn.dataset.hmode;
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2811,6 +2859,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!btn) return;
       state.rentCalcMode = btn.dataset.rcmode;
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2820,6 +2869,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!chip) return;
       state.housePriceWan = Number(chip.dataset.houseVal);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2827,6 +2877,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("slider-house-price").addEventListener("input", (e) => {
       state.housePriceWan = Number(e.target.value);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2835,6 +2886,7 @@ window.FREEDOM_SHARE_CONFIG = {
       state.housePriceWan = Math.max(0, Number(e.target.value) || 0);
       state.activePersona = "";
       document.getElementById("slider-house-price").value = Math.min(5000, state.housePriceWan);
+      markDirtyIfCalculated();
       updateAll();
     });
 
@@ -2843,6 +2895,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!chip) return;
       state.monthlyRent = Number(chip.dataset.rentVal);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2850,6 +2903,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("slider-rent").addEventListener("input", (e) => {
       state.monthlyRent = Number(e.target.value);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2858,6 +2912,7 @@ window.FREEDOM_SHARE_CONFIG = {
       state.monthlyRent = Math.max(0, Number(e.target.value) || 0);
       state.activePersona = "";
       document.getElementById("slider-rent").value = Math.min(50000, state.monthlyRent);
+      markDirtyIfCalculated();
       updateAll();
     });
 
@@ -2867,6 +2922,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!btn) return;
       state.childCount = Number(btn.dataset.count);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2874,6 +2930,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("btn-child-minus").addEventListener("click", () => {
       state.childCount = Math.max(0, (Number(state.childCount) || 0) - 1);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2881,6 +2938,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("btn-child-plus").addEventListener("click", () => {
       state.childCount = Math.min(20, (Number(state.childCount) || 0) + 1);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2893,6 +2951,7 @@ window.FREEDOM_SHARE_CONFIG = {
       });
       document.getElementById("panel-child-cost").style.display =
         state.childCount > 0 ? "block" : "none";
+      markDirtyIfCalculated();
       updateAll();
     });
 
@@ -2908,6 +2967,7 @@ window.FREEDOM_SHARE_CONFIG = {
             ? Math.max(20, Math.round(city.childCostWan * 0.78))
             : city.childCostWan;
         state.activePersona = "";
+        markDirtyIfCalculated();
         syncInputsFromState();
         updateAll();
       }
@@ -2918,6 +2978,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!chip) return;
       state.childCostWan = Number(chip.dataset.childcostVal);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2925,6 +2986,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("slider-child-cost").addEventListener("input", (e) => {
       state.childCostWan = Number(e.target.value);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2933,6 +2995,7 @@ window.FREEDOM_SHARE_CONFIG = {
       state.childCostWan = Math.max(0, Number(e.target.value) || 0);
       state.activePersona = "";
       document.getElementById("slider-child-cost").value = Math.min(500, state.childCostWan);
+      markDirtyIfCalculated();
       updateAll();
     });
 
@@ -2941,6 +3004,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!chip) return;
       state.childMarriageWan = Number(chip.dataset.marriageVal);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2948,6 +3012,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("slider-child-marriage").addEventListener("input", (e) => {
       state.childMarriageWan = Number(e.target.value);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2956,6 +3021,7 @@ window.FREEDOM_SHARE_CONFIG = {
       state.childMarriageWan = Math.max(0, Number(e.target.value) || 0);
       state.activePersona = "";
       document.getElementById("slider-child-marriage").value = Math.min(1000, state.childMarriageWan);
+      markDirtyIfCalculated();
       updateAll();
     });
 
@@ -2965,6 +3031,7 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!chip) return;
       state.medicalReserveWan = Number(chip.dataset.medVal);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2972,6 +3039,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("slider-medical").addEventListener("input", (e) => {
       state.medicalReserveWan = Number(e.target.value);
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -2980,6 +3048,7 @@ window.FREEDOM_SHARE_CONFIG = {
       state.medicalReserveWan = Math.max(0, Number(e.target.value) || 0);
       state.activePersona = "";
       document.getElementById("slider-medical").value = Math.min(1000, state.medicalReserveWan);
+      markDirtyIfCalculated();
       updateAll();
     });
 
@@ -2989,12 +3058,14 @@ window.FREEDOM_SHARE_CONFIG = {
       if (state.lifeExpectancy < state.currentAge + 1) {
         state.lifeExpectancy = Math.min(130, state.currentAge + 1);
       }
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
 
     document.getElementById("slider-life-exp").addEventListener("input", (e) => {
       state.lifeExpectancy = Math.max(state.currentAge + 1, Number(e.target.value));
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -3005,18 +3076,21 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!btn) return;
       state.formulaMode = btn.dataset.fmode;
       state.activePersona = "";
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
 
     document.getElementById("slider-custom-nom").addEventListener("input", (e) => {
       state.customNominalReturn = Number(e.target.value);
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
 
     document.getElementById("slider-custom-inf").addEventListener("input", (e) => {
       state.customInflation = Number(e.target.value);
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -3026,12 +3100,14 @@ window.FREEDOM_SHARE_CONFIG = {
       const chip = e.target.closest(".p-pill");
       if (!chip) return;
       state.currentSavingsWan = Number(chip.dataset.savVal);
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
 
     document.getElementById("slider-savings").addEventListener("input", (e) => {
       state.currentSavingsWan = Number(e.target.value);
+      markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
     });
@@ -3039,6 +3115,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("input-savings").addEventListener("input", (e) => {
       state.currentSavingsWan = Math.max(0, Number(e.target.value) || 0);
       document.getElementById("slider-savings").value = Math.min(2000, state.currentSavingsWan);
+      markDirtyIfCalculated();
       updateAll();
     });
   }
