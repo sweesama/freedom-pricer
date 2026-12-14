@@ -143,8 +143,9 @@ window.FreedomCalculator = {
       childPrincipalWan +
       medicalPrincipalWan;
 
-    // 计算「活到预期寿命花光」的总金额与节省差额
+    // 计算「活到预期寿命花光」的总金额与节省差额（始终与 480 倍永续基线对比，避免切换花光模式后差额归零）
     const dwzDailyWan = (monthlyExpense * dwzMult) / 10000;
+    const perpetualDailyWan = (monthlyExpense * 480) / 10000;
     const dwzHousingWan =
       state.housingMode === "buy"
         ? Math.max(0, Number(state.housePriceWan) || 0)
@@ -152,7 +153,10 @@ window.FreedomCalculator = {
         ? (Math.max(0, Number(state.monthlyRent) || 0) * rentMonthsUsed) / 10000
         : 0;
     const dwzTotalWan = dwzDailyWan + dwzHousingWan + childPrincipalWan + medicalPrincipalWan;
-    const savedByDwzWan = Math.max(0, totalWan - dwzTotalWan);
+    const savedByDwzWan =
+      state.formulaMode === "die_with_zero"
+        ? Math.max(0, perpetualDailyWan - dwzDailyWan)
+        : Math.max(0, totalWan - dwzTotalWan);
 
     const safeTotal = Math.max(0.01, totalWan);
 
