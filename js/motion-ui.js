@@ -743,12 +743,316 @@
   }
 
   // =========================================================
-  // 7. Public API
+  // 7. Whole-Product Apple Craft Extensions
+  // =========================================================
+  let stickyBound = false;
+  let sliderBubblesBound = false;
+  let propCouplingBound = false;
+
+  function initStickyHeader() {
+    if (stickyBound) return;
+    stickyBound = true;
+    const header = document.querySelector(".app-header");
+    if (!header) return;
+    const sync = () => {
+      header.classList.toggle("is-scrolled", window.scrollY > 10);
+    };
+    window.addEventListener("scroll", sync, { passive: true });
+    sync();
+  }
+
+  function formatSliderBubbleText(slider) {
+    const val = Number(slider.value);
+    switch (slider.id) {
+      case "slider-savings":
+      case "slider-house-price":
+      case "slider-medical":
+        return `${val} 万`;
+      case "slider-expense":
+      case "slider-rent":
+        return `¥${Math.round(val).toLocaleString()}/月`;
+      case "slider-child-cost":
+      case "slider-child-marriage":
+        return `${val} 万/孩`;
+      case "slider-current-age":
+      case "slider-life-exp":
+        return `${val} 岁`;
+      case "slider-custom-nom":
+      case "slider-custom-inf":
+        return `${val.toFixed(1)}%`;
+      default:
+        return String(val);
+    }
+  }
+
+  function initSliderBubbles() {
+    if (sliderBubblesBound || !document.body) return;
+    sliderBubblesBound = true;
+
+    const bubble = document.createElement("div");
+    bubble.className = "slider-live-bubble tabular-nums";
+    bubble.setAttribute("aria-hidden", "true");
+    document.body.appendChild(bubble);
+
+    let activeSlider = null;
+    let hideTimer = null;
+
+    const positionBubble = (slider) => {
+      if (!slider) return;
+      const min = parseFloat(slider.min) || 0;
+      const max = parseFloat(slider.max) || 100;
+      const val = parseFloat(slider.value) || 0;
+      const pct = max > min ? Math.max(0, Math.min(1, (val - min) / (max - min))) : 0;
+      const rect = slider.getBoundingClientRect();
+      if (rect.width <= 0) return;
+
+      const thumbX = rect.left + 10.5 + pct * Math.max(0, rect.width - 21);
+      const clampedX = Math.max(40, Math.min(window.innerWidth - 40, thumbX));
+      const thumbY = Math.max(42, rect.top - 10);
+
+      bubble.textContent = formatSliderBubbleText(slider);
+      bubble.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${thumbY.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      bubble.classList.add("visible");
+    };
+
+    const hideBubble = () => {
+      activeSlider = null;
+      bubble.classList.remove("visible");
+    };
+
+    document.addEventListener("pointerdown", (e) => {
+      const slider = e.target.closest(".clean-slider");
+      if (!slider) return;
+      if (hideTimer) clearTimeout(hideTimer);
+      activeSlider = slider;
+      positionBubble(slider);
+    });
+
+    document.addEventListener("input", (e) => {
+      const slider = e.target.closest(".clean-slider");
+      if (!slider) return;
+      if (hideTimer) clearTimeout(hideTimer);
+      activeSlider = slider;
+      positionBubble(slider);
+    });
+
+    const scheduleFade = () => {
+      if (!activeSlider) return;
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(hideBubble, 140);
+    };
+
+    document.addEventListener("pointerup", scheduleFade);
+    document.addEventListener("pointercancel", hideBubble);
+    document.addEventListener(
+      "blur",
+      (e) => {
+        if (e.target && e.target === activeSlider) hideBubble();
+      },
+      true
+    );
+  }
+
+  function animateTabPane(paneEl, direction = 1) {
+    if (!paneEl || prefersReducedMotion() || !hasMotion()) return;
+    stopAnim(paneEl._paneAnim);
+    const offset = direction >= 0 ? 14 : -14;
+    const anim = MOTION.animate(
+      paneEl,
+      {
+        opacity: [0, 1],
+        transform: [`translate3d(${offset}px, 0, 0)`, "translate3d(0px, 0, 0)"]
+      },
+      {
+        duration: 0.24,
+        ease: [0.23, 1, 0.32, 1]
+      }
+    );
+    paneEl._paneAnim = anim;
+    onAnimDone(anim, () => {
+      if (paneEl._paneAnim !== anim) return;
+      paneEl._paneAnim = null;
+      paneEl.style.transform = "";
+      paneEl.style.opacity = "";
+    });
+  }
+
+  function animateStaggerList(container, itemSelector, maxItems = 10) {
+    if (!container || prefersReducedMotion() || !hasMotion()) return;
+    const items = Array.from(container.querySelectorAll(itemSelector)).slice(0, maxItems);
+    if (!items.length) return;
+    const delays = [0, 0.028, 0.052, 0.074, 0.092, 0.108, 0.122, 0.134, 0.144, 0.152];
+    items.forEach((item, idx) => {
+      stopAnim(item._staggerAnim);
+      const delay = delays[Math.min(idx, delays.length - 1)];
+      const anim = MOTION.animate(
+        item,
+        {
+          opacity: [0, 1],
+          transform: ["translate3d(0, 6px, 0)", "translate3d(0, 0px, 0)"]
+        },
+        {
+          duration: 0.22,
+          delay,
+          ease: [0.23, 1, 0.32, 1]
+        }
+      );
+      item._staggerAnim = anim;
+      onAnimDone(anim, () => {
+        if (item._staggerAnim !== anim) return;
+        item._staggerAnim = null;
+        item.style.transform = "";
+        item.style.opacity = "";
+      });
+    });
+  }
+
+  function animatePopover(el, isOpen) {
+    if (!el) return;
+    stopAnim(el._popoverAnim);
+    el._popoverAnim = null;
+
+    if (!isOpen) {
+      el.style.display = "none";
+      el.style.transform = "";
+      el.style.opacity = "";
+      return;
+    }
+
+    const wasHidden = getComputedStyle(el).display === "none";
+    el.style.display = "block";
+    if (!wasHidden || prefersReducedMotion() || !hasMotion()) return;
+
+    const anim = MOTION.animate(
+      el,
+      {
+        opacity: [0, 1],
+        transform: ["translate3d(0, -4px, 0) scale(0.98)", "translate3d(0, 0px, 0) scale(1)"]
+      },
+      {
+        duration: 0.16,
+        ease: [0.23, 1, 0.32, 1]
+      }
+    );
+    el._popoverAnim = anim;
+    onAnimDone(anim, () => {
+      if (el._popoverAnim !== anim) return;
+      el._popoverAnim = null;
+      el.style.transform = "";
+      el.style.opacity = "";
+    });
+  }
+
+  function pulseElement(el) {
+    if (!el || prefersReducedMotion() || !hasMotion()) return;
+    stopAnim(el._pulseAnim);
+    const anim = MOTION.animate(
+      el,
+      { transform: ["scale(1)", "scale(1.03)", "scale(1)"] },
+      { duration: 0.18, ease: [0.23, 1, 0.32, 1] }
+    );
+    el._pulseAnim = anim;
+    onAnimDone(anim, () => {
+      if (el._pulseAnim !== anim) return;
+      el._pulseAnim = null;
+      el.style.transform = "";
+    });
+  }
+
+  function initPropBarCoupling() {
+    if (propCouplingBound) return;
+    const legend = document.getElementById("res-prop-legend");
+    const bar = document.getElementById("res-prop-bar");
+    if (!legend || !bar) return;
+    propCouplingBound = true;
+
+    const setHoverSeg = (idx) => {
+      if (idx === null || idx === undefined || idx === "") {
+        bar.classList.remove("has-hover");
+        bar.querySelectorAll(".prop-seg.is-highlighted").forEach((s) => s.classList.remove("is-highlighted"));
+        return;
+      }
+      const target = bar.querySelector(`.prop-seg[data-seg-idx="${idx}"]`);
+      if (!target) return;
+      bar.classList.add("has-hover");
+      bar.querySelectorAll(".prop-seg").forEach((s) => {
+        s.classList.toggle("is-highlighted", s === target);
+      });
+    };
+
+    legend.addEventListener("pointerover", (e) => {
+      const cell = e.target.closest("[data-seg-idx]");
+      if (cell) setHoverSeg(cell.dataset.segIdx);
+    });
+    legend.addEventListener("pointerleave", () => setHoverSeg(null));
+    legend.addEventListener("focusin", (e) => {
+      const cell = e.target.closest("[data-seg-idx]");
+      if (cell) setHoverSeg(cell.dataset.segIdx);
+    });
+    legend.addEventListener("focusout", (e) => {
+      if (!legend.contains(e.relatedTarget)) setHoverSeg(null);
+    });
+  }
+
+  function initPosterCardTilt(areaEl) {
+    if (!areaEl || areaEl.dataset.tiltBound === "1") return;
+    if (
+      prefersReducedMotion() ||
+      typeof window.matchMedia !== "function" ||
+      !window.matchMedia("(hover: hover) and (pointer: fine)").matches
+    ) {
+      return;
+    }
+    areaEl.dataset.tiltBound = "1";
+
+    areaEl.addEventListener("pointermove", (e) => {
+      if (prefersReducedMotion()) return;
+      const card = areaEl.firstElementChild;
+      if (!card) return;
+      const rect = areaEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      const rotY = Math.max(-3, Math.min(3, nx * 2.6));
+      const rotX = Math.max(-3, Math.min(3, -ny * 2.4));
+      stopAnim(card._tiltAnim);
+      card._tiltAnim = null;
+      card.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
+    });
+
+    areaEl.addEventListener("pointerleave", () => {
+      const card = areaEl.firstElementChild;
+      if (!card) return;
+      stopAnim(card._tiltAnim);
+      if (hasMotion() && typeof MOTION.spring === "function" && !prefersReducedMotion()) {
+        const anim = MOTION.animate(
+          card,
+          { transform: "rotateX(0deg) rotateY(0deg)" },
+          { type: MOTION.spring, visualDuration: 0.35, bounce: 0.15 }
+        );
+        card._tiltAnim = anim;
+        onAnimDone(anim, () => {
+          if (card._tiltAnim !== anim) return;
+          card._tiltAnim = null;
+          card.style.transform = "";
+        });
+      } else {
+        card.style.transform = "";
+      }
+    });
+  }
+
+  // =========================================================
+  // 8. Public API
   // =========================================================
   function init() {
     initSegmentedControls();
     initVaulSheets();
     initToastInteractions();
+    initStickyHeader();
+    initSliderBubbles();
+    initPropBarCoupling();
+    initPosterCardTilt(document.getElementById("receipt-render-area"));
   }
 
   window.MotionUI = {
@@ -764,6 +1068,10 @@
     choreographResultStage,
     popDeltaBadge,
     crossfadeElement,
+    animateTabPane,
+    animateStaggerList,
+    animatePopover,
+    pulseElement,
     openModal,
     closeModal,
     showToast

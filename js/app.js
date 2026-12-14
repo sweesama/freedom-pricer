@@ -134,11 +134,25 @@ window.FREEDOM_SHARE_CONFIG = {
   let calcTickerTimers = [];
   let prevStateSnapshot = null;
   let feedbackMode = ""; // "" | "cut" | "upgrade"
+  let prevFeedbackMode = "";
   let activeDrawer = ""; // "" | "city" | "persona"
+  const TAB_ORDER = ["calc", "optimize", "reports"];
+  let currentTab = "calc";
   let isDirty = false;
   let isMotionInitialized = false;
   let lastRevealedTargetWan = 0;
   let lastRevealedRunwayYears = 0;
+
+  function updateCaretLabel(caretEl, text, isOpen) {
+    if (!caretEl) return;
+    const textNode = caretEl.querySelector(".caret-text");
+    if (textNode) {
+      textNode.textContent = text;
+    } else {
+      caretEl.textContent = text;
+    }
+    caretEl.classList.toggle("is-open", Boolean(isOpen));
+  }
 
   function markDirtyIfCalculated() {
     if (state.isCalculated) {
@@ -261,6 +275,7 @@ window.FREEDOM_SHARE_CONFIG = {
     clearCalcAnimation();
     prevStateSnapshot = null;
     feedbackMode = "";
+    prevFeedbackMode = "";
     activeDrawer = "";
     isDirty = false;
     lastRevealedTargetWan = 0;
@@ -601,8 +616,8 @@ window.FREEDOM_SHARE_CONFIG = {
       <div class="report-card">
         <div class="report-top">
           <div>
-            <div style="font-size:11.5px;font-weight:700;color:var(--ink-secondary);">${rep.institution} · ${rep.year}</div>
-            <div style="font-size:14.5px;font-weight:800;color:var(--ink-primary);margin-top:2px;">${rep.reportTitle}</div>
+            <div style="font-size:11.5px;font-weight:600;color:var(--ink-secondary);">${rep.institution} · ${rep.year}</div>
+            <div style="font-size:14.5px;font-weight:600;color:var(--ink-primary);margin-top:2px;">${rep.reportTitle}</div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="source-doc-btn" data-open-report="${rep.id}">
@@ -688,8 +703,8 @@ window.FREEDOM_SHARE_CONFIG = {
       btnPersonaDrawer.classList.toggle("active", activeDrawer === "persona");
       btnPersonaDrawer.setAttribute("aria-expanded", String(activeDrawer === "persona"));
     }
-    if (cityCaret) cityCaret.textContent = activeDrawer === "city" ? "收起 ▴" : "换城市 / 搜县城 ▾";
-    if (personaCaret) personaCaret.textContent = activeDrawer === "persona" ? "收起 ▴" : "选个现成模板 ▾";
+    updateCaretLabel(cityCaret, activeDrawer === "city" ? "收起" : "换城市 / 搜县城", activeDrawer === "city");
+    updateCaretLabel(personaCaret, activeDrawer === "persona" ? "收起" : "选个现成模板", activeDrawer === "persona");
     if (helperCityName) {
       const { city } = CALC.findCity(state.groupId, state.cityId);
       helperCityName.textContent = state.customCityName
@@ -784,7 +799,7 @@ window.FREEDOM_SHARE_CONFIG = {
           ? `+ 子女买房 / 彩礼 / 嫁妆支持（已选 +${state.childMarriageWan} 万/孩）`
           : `+ 选配子女买房 / 彩礼 / 嫁妆支持（可选，当前 0 万）`;
     }
-    if (toggleArr) toggleArr.textContent = isMarriageOpen ? "收起 ↑" : "展开 ↓";
+    updateCaretLabel(toggleArr, isMarriageOpen ? "收起" : "展开", isMarriageOpen);
     renderMarriagePresets();
 
     // 04. 医疗储备
@@ -858,19 +873,29 @@ window.FREEDOM_SHARE_CONFIG = {
 
     const barSummary = document.getElementById("calc-bar-summary");
     const btnReveal = document.getElementById("btn-calc-reveal");
+    const statusDot = document.getElementById("calc-status-dot");
+    if (statusDot) {
+      statusDot.classList.toggle("is-synced", isCalc && !isDirty);
+    }
     if (barSummary) {
       barSummary.textContent = res.oneLineSummary.replace("参考坐标：", "");
     }
     if (btnReveal) {
+      let nextBtnText = "我选好了，开始计算并揭晓";
       if (!isCalc) {
-        btnReveal.textContent = "我选好了，开始计算并揭晓";
         btnReveal.classList.remove("is-synced");
       } else if (isDirty) {
-        btnReveal.textContent = "参数已修改 · 重新计算看变化";
+        nextBtnText = "参数已修改 · 重新计算看变化";
         btnReveal.classList.remove("is-synced");
       } else {
-        btnReveal.textContent = "重新计算";
+        nextBtnText = "重新计算";
         btnReveal.classList.add("is-synced");
+      }
+      if (btnReveal.textContent.trim() !== nextBtnText) {
+        btnReveal.textContent = nextBtnText;
+        if (isMotionInitialized) {
+          window.MotionUI?.crossfadeElement(btnReveal);
+        }
       }
     }
   }
@@ -893,9 +918,13 @@ window.FREEDOM_SHARE_CONFIG = {
     if (btnLow) btnLow.classList.toggle("active", feedbackMode === "upgrade");
 
     if (!feedbackMode) {
+      prevFeedbackMode = "";
       setDisclosure(body, false, { display: "flex", immediate: !isMotionInitialized });
       return;
     }
+
+    const modeChanged = feedbackMode !== prevFeedbackMode;
+    prevFeedbackMode = feedbackMode;
 
     if (feedbackMode === "cut") {
       const cuts = res.levers || [];
@@ -940,6 +969,9 @@ window.FREEDOM_SHARE_CONFIG = {
         .join("");
     }
     setDisclosure(body, true, { display: "flex", immediate: !isMotionInitialized });
+    if (modeChanged && isMotionInitialized) {
+      window.MotionUI?.animateStaggerList(body, ".feedback-action-card", 4);
+    }
   }
 
   function applyQuickTune(kind, idx) {
@@ -1170,7 +1202,11 @@ window.FREEDOM_SHARE_CONFIG = {
     }
 
     resBox.innerHTML = matchHtml + fallbackHtml;
-    resBox.style.display = resBox.innerHTML ? "block" : "none";
+    if (window.MotionUI && typeof window.MotionUI.animatePopover === "function") {
+      window.MotionUI.animatePopover(resBox, Boolean(resBox.innerHTML));
+    } else {
+      resBox.style.display = resBox.innerHTML ? "block" : "none";
+    }
   }
 
   function updateAll(opts = {}) {
@@ -1258,7 +1294,7 @@ window.FREEDOM_SHARE_CONFIG = {
       document.getElementById("res-prop-bar").innerHTML = res.breakdown
         .map(
           (item, idx) => `
-        <div class="prop-seg" style="width:${Math.max(item.amountWan > 0 ? 3 : 0, item.pct)}%;background:${paletteColors[idx]};"></div>
+        <div class="prop-seg" data-seg-idx="${idx}" style="width:${Math.max(item.amountWan > 0 ? 3 : 0, item.pct)}%;background:${paletteColors[idx]};"></div>
       `
         )
         .join("");
@@ -1266,7 +1302,7 @@ window.FREEDOM_SHARE_CONFIG = {
       document.getElementById("res-prop-legend").innerHTML = res.breakdown
         .map(
           (item, idx) => `
-        <div class="legend-cell">
+        <div class="legend-cell" data-seg-idx="${idx}">
           <div class="legend-left">
             <span class="dot" style="background:${paletteColors[idx]};"></span>
             <span>${item.name}</span>
@@ -1480,7 +1516,7 @@ window.FREEDOM_SHARE_CONFIG = {
         lifeTimelineBox.innerHTML = `
           <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-secondary);flex-wrap:wrap;gap:6px;">
             <span>0岁 — 已走过 <strong>${res.currentAge} 年</strong></span>
-            <span style="color:var(--ink-primary);font-weight:700;">
+            <span style="color:var(--ink-primary);font-weight:600;">
               现有 ${rw.savingsWan} 万存款可躺平 <strong>${rw.isPerpetual ? `${res.remainingLifeYears} 年+（直达${res.lifeExpectancy}岁）` : `${rw.investYears} 年（躺到 ${rw.layFlatUntilAge} 岁）`}</strong>
             </span>
             <span>预期终点 <strong>${res.lifeExpectancy} 岁（余生 ${res.remainingLifeYears} 年）</strong></span>
@@ -1538,16 +1574,14 @@ window.FREEDOM_SHARE_CONFIG = {
       .map((rk) => {
         const isCurrent = rk.level === currentRunwayRank.level;
         return `
-        <div class="benchmark-row ${isCurrent ? "active-user" : ""}" style="padding:12px 14px;">
+        <div class="benchmark-row rank-ladder-row ${isCurrent ? "active-user" : ""}">
           <div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-weight:900;font-size:12px;padding:2px 8px;border-radius:99px;background:${isCurrent ? "#C8432B" : "var(--bg-well)"};color:${isCurrent ? "#FFFFFF" : "var(--ink-primary)"};">
-                ${rk.level}
-              </span>
-              <span style="font-weight:800;font-size:14px;">${rk.title}</span>
-              ${isCurrent ? `<span style="font-size:11.5px;background:rgba(255,255,255,0.16);color:#FFFFFF;padding:1px 8px;border-radius:99px;">当前段位</span>` : ""}
+            <div class="rank-ladder-head">
+              <span class="rank-lvl-badge">${rk.level}</span>
+              <span class="rank-title-text">${rk.title}</span>
+              ${isCurrent ? `<span class="rank-current-chip">当前段位</span>` : ""}
             </div>
-            <div style="font-size:12px;opacity:${isCurrent ? 0.88 : 0.72};margin-top:4px;">${rk.desc}</div>
+            <div class="rank-desc-text">${rk.desc}</div>
           </div>
         </div>
       `;
@@ -1650,7 +1684,7 @@ window.FREEDOM_SHARE_CONFIG = {
         extraReportHtml = `
           <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-light);">
             <span class="sheet-badge">${rep.docCode || "权威专题报告"}</span>
-            <h4 style="font-size:15px;font-weight:800;margin-bottom:4px;">${rep.reportTitle}</h4>
+            <h4 style="font-size:15px;font-weight:600;margin-bottom:4px;">${rep.reportTitle}</h4>
             <p style="font-size:12px;color:var(--ink-secondary);margin-bottom:8px;">${rep.summary}</p>
             <div class="doc-table-wrap tabular-nums">
               <table class="doc-table">
@@ -1669,7 +1703,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
     content.innerHTML = `
       <span class="sheet-badge">2025–2026 官方统计公报原表核验档案</span>
-      <h3 style="font-size:18px;font-weight:800;color:var(--ink-primary);margin-bottom:4px;">
+      <h3 style="font-size:18px;font-weight:600;color:var(--ink-primary);margin-bottom:4px;">
         ${city.yearbookTitle || `${dispName}统计公报住户调查数据`}
       </h3>
       <p style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:12px;">
@@ -1816,7 +1850,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
       content.innerHTML = `
         <span class="sheet-badge">${item.tag}</span>
-        <h3 style="font-size:18px;font-weight:800;margin-bottom:4px;color:var(--ink-primary);">${item.title}</h3>
+        <h3 style="font-size:18px;font-weight:600;margin-bottom:4px;color:var(--ink-primary);">${item.title}</h3>
         <div class="sheet-headline">${item.headline}</div>
 
         <div class="formula-visual-row">
@@ -2184,7 +2218,7 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.fillText(st.label, cx + 20, y + 40);
 
       ctx.fillStyle = "#181715";
-      ctx.font = "800 36px 'Figtree', 'Noto Sans SC', 'PingFang SC', sans-serif";
+      ctx.font = "700 36px 'Inter', 'Noto Sans SC', 'PingFang SC', sans-serif";
       ctx.fillText(st.val, cx + 20, y + 92);
     });
   }
@@ -2248,7 +2282,7 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.fillRect(68, 215, W - 136, 2);
 
       ctx.fillStyle = "#5C574F";
-      ctx.font = "600 18px 'Bodoni Moda', Georgia, serif";
+      ctx.font = "600 18px Georgia, serif";
       ctx.fillText("THE FREEDOM PRICER DAILY", 68, 246);
       ctx.textAlign = "right";
       ctx.font = "700 18px 'Noto Sans SC', sans-serif";
@@ -2309,7 +2343,7 @@ window.FREEDOM_SHARE_CONFIG = {
       roundRectPath(ctx, W - 216, rankY + 26, 124, 46, 8);
       ctx.fill();
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = "800 21px 'Figtree', 'Noto Sans SC', sans-serif";
+      ctx.font = "700 21px 'Inter', 'Noto Sans SC', sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, W - 154, rankY + 56);
       ctx.textAlign = "left";
@@ -2345,14 +2379,14 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.fillText(rk.runwayRank.title, 96, 134);
 
       ctx.fillStyle = "#78736B";
-      ctx.font = "600 20px 'Figtree', 'Noto Sans SC', sans-serif";
+      ctx.font = "600 20px 'Inter', 'Noto Sans SC', sans-serif";
       ctx.fillText(`${metaText} · 自由标价器典藏卡`, 96, 174);
 
       ctx.fillStyle = "#C8432B";
       roundRectPath(ctx, W - 244, 102, 148, 48, 10);
       ctx.fill();
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = "800 22px 'Figtree', 'Noto Sans SC', sans-serif";
+      ctx.font = "700 22px 'Inter', 'Noto Sans SC', sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, W - 170, 133);
       ctx.textAlign = "left";
@@ -2612,16 +2646,31 @@ window.FREEDOM_SHARE_CONFIG = {
       updateAll();
     });
 
+    const switchMainTab = (nextTab) => {
+      if (!nextTab || currentTab === nextTab) return;
+      const dir = TAB_ORDER.indexOf(nextTab) >= TAB_ORDER.indexOf(currentTab) ? 1 : -1;
+      currentTab = nextTab;
+      document.querySelectorAll(".nav-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === nextTab);
+      });
+      document.getElementById("pane-calc").classList.toggle("active", nextTab === "calc");
+      document.getElementById("pane-optimize").classList.toggle("active", nextTab === "optimize");
+      document.getElementById("pane-reports").classList.toggle("active", nextTab === "reports");
+      window.MotionUI?.syncSegmentedThumb(document.querySelector(".nav-tabs"), false);
+      window.MotionUI?.animateTabPane(document.getElementById(`pane-${nextTab}`), dir);
+      if (nextTab === "optimize") {
+        window.MotionUI?.animateStaggerList(
+          document.getElementById("all-cities-runway-grid"),
+          ".grid-tile-btn",
+          10
+        );
+      }
+    };
+
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         window.MotionUI?.haptic(6);
-        document.querySelectorAll(".nav-tab").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        const tab = btn.dataset.tab;
-        document.getElementById("pane-calc").classList.toggle("active", tab === "calc");
-        document.getElementById("pane-optimize").classList.toggle("active", tab === "optimize");
-        document.getElementById("pane-reports").classList.toggle("active", tab === "reports");
-        window.MotionUI?.syncSegmentedThumb(document.querySelector(".nav-tabs"), false);
+        switchMainTab(btn.dataset.tab);
       });
     });
 
@@ -2676,13 +2725,8 @@ window.FREEDOM_SHARE_CONFIG = {
     });
 
     document.getElementById("btn-jump-city-compare").addEventListener("click", () => {
-      document.querySelectorAll(".nav-tab").forEach((b) => {
-        b.classList.toggle("active", b.dataset.tab === "optimize");
-      });
-      document.getElementById("pane-calc").classList.remove("active");
-      document.getElementById("pane-optimize").classList.add("active");
-      document.getElementById("pane-reports").classList.remove("active");
-      window.MotionUI?.syncSegmentedThumb(document.querySelector(".nav-tabs"), false);
+      window.MotionUI?.haptic(6);
+      switchMainTab("optimize");
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
@@ -2707,7 +2751,7 @@ window.FREEDOM_SHARE_CONFIG = {
       const customName = btn.dataset.customCity || "";
       applyCityConfig(gId, cId, customName);
       citySearchInput.value = customName ? customName : CALC.findCity(gId, cId).city.name;
-      citySearchRes.style.display = "none";
+      window.MotionUI?.animatePopover(citySearchRes, false);
       activeDrawer = "";
       syncInputsFromState();
       showToast(
@@ -2743,7 +2787,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         document.querySelectorAll(".modal-overlay.open").forEach((m) => closeModalSafe(m));
-        if (citySearchRes) citySearchRes.style.display = "none";
+        if (citySearchRes) window.MotionUI?.animatePopover(citySearchRes, false);
       }
     });
 
@@ -2840,11 +2884,16 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("all-cities-runway-group").addEventListener("change", (e) => {
       state.compareRegionId = e.target.value;
       updateAll();
+      window.MotionUI?.animateStaggerList(
+        document.getElementById("all-cities-runway-grid"),
+        ".grid-tile-btn",
+        10
+      );
     });
 
     document.body.addEventListener("click", (e) => {
       if (!e.target.closest(".city-search-wrap") && citySearchRes) {
-        citySearchRes.style.display = "none";
+        window.MotionUI?.animatePopover(citySearchRes, false);
       }
 
       const qBtn = e.target.closest(".q-btn");
@@ -2957,6 +3006,7 @@ window.FREEDOM_SHARE_CONFIG = {
       markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
+      window.MotionUI?.pulseElement(document.getElementById("subtotal-daily")?.closest(".num-slot-wrap"));
     });
 
     document.getElementById("slider-expense").addEventListener("input", (e) => {
@@ -3005,6 +3055,7 @@ window.FREEDOM_SHARE_CONFIG = {
       markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
+      window.MotionUI?.pulseElement(document.getElementById("subtotal-housing-buy")?.closest(".num-slot-wrap"));
     });
 
     document.getElementById("slider-house-price").addEventListener("input", (e) => {
@@ -3031,6 +3082,7 @@ window.FREEDOM_SHARE_CONFIG = {
       markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
+      window.MotionUI?.pulseElement(document.getElementById("subtotal-housing-rent")?.closest(".num-slot-wrap"));
     });
 
     document.getElementById("slider-rent").addEventListener("input", (e) => {
@@ -3066,6 +3118,7 @@ window.FREEDOM_SHARE_CONFIG = {
       markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
+      window.MotionUI?.pulseElement(document.querySelector(".child-stepper"));
     });
 
     document.getElementById("btn-child-plus").addEventListener("click", () => {
@@ -3074,6 +3127,7 @@ window.FREEDOM_SHARE_CONFIG = {
       markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
+      window.MotionUI?.pulseElement(document.querySelector(".child-stepper"));
     });
 
     document.getElementById("input-child-count").addEventListener("input", (e) => {
@@ -3116,6 +3170,7 @@ window.FREEDOM_SHARE_CONFIG = {
       markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
+      window.MotionUI?.pulseElement(document.getElementById("subtotal-child")?.closest(".num-slot-wrap"));
     });
 
     document.getElementById("slider-child-cost").addEventListener("input", (e) => {
@@ -3142,6 +3197,7 @@ window.FREEDOM_SHARE_CONFIG = {
       markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
+      window.MotionUI?.pulseElement(document.getElementById("subtotal-child-marriage")?.closest(".num-slot-wrap"));
     });
 
     document.getElementById("slider-child-marriage").addEventListener("input", (e) => {
@@ -3169,6 +3225,7 @@ window.FREEDOM_SHARE_CONFIG = {
       markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
+      window.MotionUI?.pulseElement(document.getElementById("subtotal-medical")?.closest(".num-slot-wrap"));
     });
 
     document.getElementById("slider-medical").addEventListener("input", (e) => {
@@ -3239,6 +3296,7 @@ window.FREEDOM_SHARE_CONFIG = {
       markDirtyIfCalculated();
       syncInputsFromState();
       updateAll();
+      window.MotionUI?.pulseElement(document.querySelector("#runway-savings-box .num-slot-wrap"));
     });
 
     document.getElementById("slider-savings").addEventListener("input", (e) => {
