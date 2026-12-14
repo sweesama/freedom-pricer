@@ -136,6 +136,7 @@ window.FREEDOM_SHARE_CONFIG = {
   let feedbackMode = ""; // "" | "cut" | "upgrade"
   let activeDrawer = ""; // "" | "city" | "persona"
   let isDirty = false;
+  let isMotionInitialized = false;
   let lastRevealedTargetWan = 0;
   let lastRevealedRunwayYears = 0;
 
@@ -146,6 +147,10 @@ window.FREEDOM_SHARE_CONFIG = {
   }
 
   function showToast(message) {
+    if (window.MotionUI && typeof window.MotionUI.showToast === "function") {
+      window.MotionUI.showToast(message);
+      return;
+    }
     const el = document.getElementById("toast-banner");
     if (!el) return;
     el.textContent = message;
@@ -154,6 +159,51 @@ window.FREEDOM_SHARE_CONFIG = {
     toastTimer = setTimeout(() => {
       el.classList.remove("show");
     }, 2400);
+  }
+
+  function setDisclosure(el, isOpen, opts = {}) {
+    if (!el) return;
+    if (window.MotionUI && typeof window.MotionUI.setDisclosure === "function") {
+      window.MotionUI.setDisclosure(el, isOpen, opts);
+      return;
+    }
+    el.style.display = isOpen ? opts.display || "block" : "none";
+  }
+
+  function setMetricDisplay(el, value, opts = {}) {
+    if (!el) return;
+    if (opts.isText) {
+      if (window.MotionUI && typeof window.MotionUI.setPlainMetric === "function") {
+        window.MotionUI.setPlainMetric(el, String(value));
+      } else {
+        el.textContent = String(value);
+      }
+      return;
+    }
+    if (window.MotionUI && typeof window.MotionUI.setFlowMetric === "function") {
+      window.MotionUI.setFlowMetric(el, value, opts);
+      return;
+    }
+    const decimals = Number.isInteger(opts.decimals) ? opts.decimals : 1;
+    el.textContent = Number(value).toFixed(decimals);
+  }
+
+  function openModalSafe(modal) {
+    if (!modal) return;
+    if (window.MotionUI && typeof window.MotionUI.openModal === "function") {
+      window.MotionUI.openModal(modal);
+    } else {
+      modal.classList.add("open");
+    }
+  }
+
+  function closeModalSafe(modal) {
+    if (!modal) return;
+    if (window.MotionUI && typeof window.MotionUI.closeModal === "function") {
+      window.MotionUI.closeModal(modal);
+    } else {
+      modal.classList.remove("open");
+    }
   }
 
   function clearCalcAnimation() {
@@ -287,6 +337,10 @@ window.FREEDOM_SHARE_CONFIG = {
     bindEvents();
     syncInputsFromState();
     updateAll();
+    if (window.MotionUI && typeof window.MotionUI.init === "function") {
+      window.MotionUI.init();
+    }
+    isMotionInitialized = true;
     loadRemoteBenchmarks();
     if (loadedFromShare) {
       lastRevealedTargetWan = lastResult ? lastResult.totalWan : 0;
@@ -606,12 +660,14 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("hero-pane-runway").style.display =
       state.coreMode === "runway" ? "block" : "none";
 
+    const immediateMotion = !isMotionInitialized;
+
     const introTarget = document.getElementById("intro-target-line");
     const introRunway = document.getElementById("intro-runway-line");
     const runwaySavBox = document.getElementById("runway-savings-box");
     if (introTarget) introTarget.style.display = state.coreMode === "target" ? "block" : "none";
     if (introRunway) introRunway.style.display = state.coreMode === "runway" ? "block" : "none";
-    if (runwaySavBox) runwaySavBox.style.display = state.coreMode === "runway" ? "block" : "none";
+    setDisclosure(runwaySavBox, state.coreMode === "runway", { immediate: immediateMotion });
 
     // 同步收起式辅助抽屉状态
     const cityDrawer = document.getElementById("city-drawer");
@@ -622,8 +678,8 @@ window.FREEDOM_SHARE_CONFIG = {
     const personaCaret = document.getElementById("persona-drawer-caret");
     const helperCityName = document.getElementById("helper-city-name");
 
-    if (cityDrawer) cityDrawer.style.display = activeDrawer === "city" ? "block" : "none";
-    if (personaDrawer) personaDrawer.style.display = activeDrawer === "persona" ? "block" : "none";
+    setDisclosure(cityDrawer, activeDrawer === "city", { immediate: immediateMotion });
+    setDisclosure(personaDrawer, activeDrawer === "persona", { immediate: immediateMotion });
     if (btnCityDrawer) {
       btnCityDrawer.classList.toggle("active", activeDrawer === "city");
       btnCityDrawer.setAttribute("aria-expanded", String(activeDrawer === "city"));
@@ -671,10 +727,12 @@ window.FREEDOM_SHARE_CONFIG = {
     document.querySelectorAll("#housing-mode-group .seg-opt").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.hmode === state.housingMode);
     });
-    document.getElementById("panel-housing-buy").style.display =
-      state.housingMode === "buy" ? "block" : "none";
-    document.getElementById("panel-housing-rent").style.display =
-      state.housingMode === "rent" ? "block" : "none";
+    setDisclosure(document.getElementById("panel-housing-buy"), state.housingMode === "buy", {
+      immediate: immediateMotion
+    });
+    setDisclosure(document.getElementById("panel-housing-rent"), state.housingMode === "rent", {
+      immediate: immediateMotion
+    });
 
     document.querySelectorAll("#rent-calc-mode-group .seg-opt").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.rcmode === state.rentCalcMode);
@@ -697,8 +755,9 @@ window.FREEDOM_SHARE_CONFIG = {
       btn.classList.toggle("active", Number(btn.dataset.count) === Number(state.childCount));
     });
     document.getElementById("input-child-count").value = state.childCount;
-    document.getElementById("panel-child-cost").style.display =
-      state.childCount > 0 ? "block" : "none";
+    setDisclosure(document.getElementById("panel-child-cost"), state.childCount > 0, {
+      immediate: immediateMotion
+    });
 
     document.querySelectorAll("#child-stage-group .seg-opt").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.cstage === state.childEduStage);
@@ -717,7 +776,7 @@ window.FREEDOM_SHARE_CONFIG = {
     const toggleBtn = document.getElementById("btn-toggle-marriage-box");
     const toggleLbl = document.getElementById("marriage-toggle-label");
     const toggleArr = document.getElementById("marriage-toggle-arrow");
-    if (marriageBody) marriageBody.style.display = isMarriageOpen ? "block" : "none";
+    setDisclosure(marriageBody, isMarriageOpen, { immediate: immediateMotion });
     if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(isMarriageOpen));
     if (toggleLbl) {
       toggleLbl.textContent =
@@ -745,8 +804,9 @@ window.FREEDOM_SHARE_CONFIG = {
     document.querySelectorAll("#engine-grid .seg-opt").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.fmode === state.formulaMode);
     });
-    document.getElementById("subpanel-custom").style.display =
-      state.formulaMode === "custom" ? "block" : "none";
+    setDisclosure(document.getElementById("subpanel-custom"), state.formulaMode === "custom", {
+      immediate: immediateMotion
+    });
 
     document.getElementById("slider-custom-nom").value = state.customNominalReturn;
     document.getElementById("lbl-custom-nom").textContent = `${Number(state.customNominalReturn).toFixed(1)}%`;
@@ -761,6 +821,9 @@ window.FREEDOM_SHARE_CONFIG = {
     });
 
     updateAllSliderFills();
+    if (window.MotionUI && typeof window.MotionUI.syncAllSegmentedThumbs === "function") {
+      window.MotionUI.syncAllSegmentedThumbs(immediateMotion);
+    }
   }
 
   function updateActionBarAndStages(res) {
@@ -830,16 +893,15 @@ window.FREEDOM_SHARE_CONFIG = {
     if (btnLow) btnLow.classList.toggle("active", feedbackMode === "upgrade");
 
     if (!feedbackMode) {
-      body.style.display = "none";
-      body.innerHTML = "";
+      setDisclosure(body, false, { display: "flex", immediate: !isMotionInitialized });
       return;
     }
 
-    body.style.display = "flex";
     if (feedbackMode === "cut") {
       const cuts = res.levers || [];
       if (cuts.length === 0) {
         body.innerHTML = `<div style="font-size:12.5px;color:var(--ink-secondary);padding:6px;">当前预算已经很克制了；如需继续压缩门槛，试试顶部切换更低物价的城市或减少租房面积。</div>`;
+        setDisclosure(body, true, { display: "flex", immediate: !isMotionInitialized });
         return;
       }
       body.innerHTML = cuts
@@ -877,6 +939,7 @@ window.FREEDOM_SHARE_CONFIG = {
         )
         .join("");
     }
+    setDisclosure(body, true, { display: "flex", immediate: !isMotionInitialized });
   }
 
   function applyQuickTune(kind, idx) {
@@ -902,19 +965,25 @@ window.FREEDOM_SHARE_CONFIG = {
 
   function runCalculateAnimation(options = {}) {
     clearCalcAnimation();
+    const isFirstReveal = !state.isCalculated;
     state.isCalculated = true;
     isDirty = false;
     const fromTargetWan = Number.isFinite(options.fromTargetWan) ? options.fromTargetWan : 0;
     const fromRunwayYears = Number.isFinite(options.fromRunwayYears) ? options.fromRunwayYears : 0;
     const showDelta = fromTargetWan > 0 || fromRunwayYears > 0;
 
-    updateAll();
+    updateAll({ suppressHeroNumberSync: true });
     const res = lastResult;
     if (!res) return;
 
     const resultStage = document.getElementById("result-stage");
-    if (resultStage && !options.noScroll) {
-      resultStage.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (resultStage) {
+      if (window.MotionUI && typeof window.MotionUI.choreographResultStage === "function") {
+        window.MotionUI.choreographResultStage(resultStage, state.coreMode, isFirstReveal);
+      }
+      if (!options.noScroll) {
+        resultStage.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }
 
     const ticker = document.getElementById("hero-calc-ticker");
@@ -941,12 +1010,12 @@ window.FREEDOM_SHARE_CONFIG = {
           if (ticker) {
             ticker.innerHTML = `<span>${msg}</span><span class="tabular-nums">Step ${i + 1}/4</span>`;
           }
-        }, i * 190);
+        }, i * 165);
         calcTickerTimers.push(t);
       });
       const endT = setTimeout(() => {
         if (ticker) ticker.style.display = "none";
-      }, 920);
+      }, 760);
       calcTickerTimers.push(endT);
     }
 
@@ -954,6 +1023,62 @@ window.FREEDOM_SHARE_CONFIG = {
     const toRunwayYears = res.runway.isPerpetual ? res.remainingLifeYears : res.runway.investYears;
     lastRevealedTargetWan = toTargetWan;
     lastRevealedRunwayYears = toRunwayYears;
+
+    const finalizeBadgesAndRank = () => {
+      document.querySelectorAll(".hero-rank-pill").forEach((pill) => {
+        pill.classList.remove("reveal-pop");
+        void pill.offsetWidth;
+        pill.classList.add("reveal-pop");
+      });
+
+      if (showDelta) {
+        const diffWan = toTargetWan - fromTargetWan;
+        if (Math.abs(diffWan) >= 0.5 && deltaHeroEl) {
+          deltaHeroEl.textContent = `${diffWan < 0 ? "" : "+"}${diffWan.toFixed(1)} 万`;
+          deltaHeroEl.className = `hero-delta-badge ${diffWan < 0 ? "is-down" : "is-up"}`;
+          deltaHeroEl.style.display = "inline-flex";
+          window.MotionUI?.popDeltaBadge(deltaHeroEl);
+        }
+        const diffYears = toRunwayYears - fromRunwayYears;
+        if (!res.runway.isPerpetual && Math.abs(diffYears) >= 0.1 && deltaRunwayEl) {
+          deltaRunwayEl.textContent = `${diffYears > 0 ? "+" : ""}${diffYears.toFixed(1)} 年`;
+          deltaRunwayEl.className = `hero-delta-badge ${diffYears > 0 ? "is-down" : "is-up"}`;
+          deltaRunwayEl.style.display = "inline-flex";
+          window.MotionUI?.popDeltaBadge(deltaRunwayEl);
+        }
+      }
+    };
+
+    if (window.MotionUI && typeof window.MotionUI.hasNumberFlow === "function" && window.MotionUI.hasNumberFlow()) {
+      if (state.coreMode === "target") {
+        setMetricDisplay(targetAmtEl, toTargetWan, {
+          decimals: 1,
+          fromValue: isFirstReveal ? 0 : fromTargetWan,
+          animate: true
+        });
+        if (res.runway.isPerpetual) {
+          setMetricDisplay(runwayAmtEl, "永久躺平", { isText: true });
+        } else {
+          setMetricDisplay(runwayAmtEl, toRunwayYears, { decimals: 1, animate: false });
+        }
+      } else {
+        setMetricDisplay(targetAmtEl, toTargetWan, { decimals: 1, animate: false });
+        if (res.runway.isPerpetual) {
+          setMetricDisplay(runwayAmtEl, "永久躺平", { isText: true });
+        } else {
+          setMetricDisplay(runwayAmtEl, toRunwayYears, {
+            decimals: 1,
+            fromValue: isFirstReveal ? 0 : fromRunwayYears,
+            animate: true
+          });
+        }
+      }
+
+      const badgeT = setTimeout(finalizeBadgesAndRank, 480);
+      calcTickerTimers.push(badgeT);
+      return;
+    }
+
     const duration = 740;
     const startTs = performance.now();
 
@@ -963,41 +1088,24 @@ window.FREEDOM_SHARE_CONFIG = {
 
       if (targetAmtEl && state.coreMode === "target") {
         const cur = fromTargetWan + (toTargetWan - fromTargetWan) * eased;
-        targetAmtEl.textContent = cur.toFixed(1);
+        setMetricDisplay(targetAmtEl, cur, { decimals: 1, animate: false });
       }
       if (runwayAmtEl && state.coreMode === "runway" && !res.runway.isPerpetual) {
         const curY = fromRunwayYears + (toRunwayYears - fromRunwayYears) * eased;
-        runwayAmtEl.textContent = curY.toFixed(1);
+        setMetricDisplay(runwayAmtEl, curY, { decimals: 1, animate: false });
       }
 
       if (progress < 1) {
         calcAnimRaf = requestAnimationFrame(stepFrame);
       } else {
         calcAnimRaf = null;
-        if (targetAmtEl) targetAmtEl.textContent = toTargetWan.toFixed(1);
-        if (runwayAmtEl) {
-          runwayAmtEl.textContent = res.runway.isPerpetual ? "永久躺平" : toRunwayYears.toFixed(1);
+        setMetricDisplay(targetAmtEl, toTargetWan, { decimals: 1, animate: false });
+        if (res.runway.isPerpetual) {
+          setMetricDisplay(runwayAmtEl, "永久躺平", { isText: true });
+        } else {
+          setMetricDisplay(runwayAmtEl, toRunwayYears, { decimals: 1, animate: false });
         }
-        document.querySelectorAll(".hero-rank-pill").forEach((pill) => {
-          pill.classList.remove("reveal-pop");
-          void pill.offsetWidth;
-          pill.classList.add("reveal-pop");
-        });
-
-        if (showDelta) {
-          const diffWan = toTargetWan - fromTargetWan;
-          if (Math.abs(diffWan) >= 0.5 && deltaHeroEl) {
-            deltaHeroEl.textContent = `${diffWan < 0 ? "" : "+"}${diffWan.toFixed(1)} 万`;
-            deltaHeroEl.className = `hero-delta-badge ${diffWan < 0 ? "is-down" : "is-up"}`;
-            deltaHeroEl.style.display = "inline-flex";
-          }
-          const diffYears = toRunwayYears - fromRunwayYears;
-          if (!res.runway.isPerpetual && Math.abs(diffYears) >= 0.1 && deltaRunwayEl) {
-            deltaRunwayEl.textContent = `${diffYears > 0 ? "+" : ""}${diffYears.toFixed(1)} 年`;
-            deltaRunwayEl.className = `hero-delta-badge ${diffYears > 0 ? "is-down" : "is-up"}`;
-            deltaRunwayEl.style.display = "inline-flex";
-          }
-        }
+        finalizeBadgesAndRank();
       }
     };
     calcAnimRaf = requestAnimationFrame(stepFrame);
@@ -1065,10 +1173,11 @@ window.FREEDOM_SHARE_CONFIG = {
     resBox.style.display = resBox.innerHTML ? "block" : "none";
   }
 
-  function updateAll() {
+  function updateAll(opts = {}) {
     const res = CALC.compute(state);
     lastResult = res;
     const isCalc = Boolean(state.isCalculated);
+    const suppressHeroNumberSync = Boolean(opts.suppressHeroNumberSync);
 
     document.getElementById("tag-dwz-mult").textContent = `${res.dwzMult}倍花光`;
 
@@ -1112,7 +1221,7 @@ window.FREEDOM_SHARE_CONFIG = {
     if (!isCalc) {
       document.getElementById("hero-human-verdict").textContent =
         "选好下方生活账本后点击「开始计算」，揭晓你的真实自由标价";
-      document.getElementById("res-total-wan").textContent = "? ? ?";
+      setMetricDisplay(document.getElementById("res-total-wan"), "? ? ?", { isText: true });
       document.getElementById("hero-target-rank-lvl").textContent = "段位";
       document.getElementById("hero-target-rank-text").textContent = "待揭晓 · 点击计算解锁段位";
       const deltaHeroEl = document.getElementById("hero-delta-badge");
@@ -1137,7 +1246,12 @@ window.FREEDOM_SHARE_CONFIG = {
         .join("");
     } else {
       document.getElementById("hero-human-verdict").textContent = res.rankInfo.humanTargetVerdict;
-      document.getElementById("res-total-wan").textContent = res.totalWan.toFixed(1);
+      if (!suppressHeroNumberSync) {
+        setMetricDisplay(document.getElementById("res-total-wan"), res.totalWan, {
+          decimals: 1,
+          animate: isMotionInitialized
+        });
+      }
       document.getElementById("hero-target-rank-lvl").textContent = "目标段位";
       document.getElementById("hero-target-rank-text").textContent = res.rankInfo.ambitionRank.title;
 
@@ -1176,7 +1290,7 @@ window.FREEDOM_SHARE_CONFIG = {
         "填写手头存款与下方开销后点击「开始计算」，测测你能体面躺多久";
       document.getElementById("hero-runway-rank-lvl").textContent = "Lv.?";
       document.getElementById("hero-runway-rank-text").textContent = "待揭晓 · 点击计算解锁段位";
-      document.getElementById("runway-years-num").textContent = "? ?";
+      setMetricDisplay(document.getElementById("runway-years-num"), "? ?", { isText: true });
       document.getElementById("runway-years-unit").textContent = "年";
       document.getElementById("runway-summary-line").textContent =
         `当前存款 ${rw.savingsWan} 万 · 预计每月总开销 ¥${rw.monthlyBurn.toLocaleString()}，点选下方「开始计算」揭晓天数与全国击败率`;
@@ -1189,12 +1303,17 @@ window.FREEDOM_SHARE_CONFIG = {
       document.getElementById("hero-runway-rank-text").textContent = rRank.title;
 
       if (rw.isPerpetual) {
-        document.getElementById("runway-years-num").textContent = "永久躺平";
+        setMetricDisplay(document.getElementById("runway-years-num"), "永久躺平", { isText: true });
         document.getElementById("runway-years-unit").textContent = "本金永不枯竭";
         document.getElementById("runway-summary-line").textContent =
           `现有 ${rw.savingsWan} 万每月产生 ¥${rw.firstMonthInterest.toLocaleString()} 净利息，已完全覆盖你的月开销（¥${rw.monthlyBurn.toLocaleString()}）· 击败全国 ${res.rankInfo.beatRunwayPct}% 同龄人`;
       } else {
-        document.getElementById("runway-years-num").textContent = rw.investYears.toFixed(1);
+        if (!suppressHeroNumberSync) {
+          setMetricDisplay(document.getElementById("runway-years-num"), rw.investYears, {
+            decimals: 1,
+            animate: isMotionInitialized
+          });
+        }
         document.getElementById("runway-years-unit").textContent = "年";
         document.getElementById("runway-summary-line").textContent =
           `精确折合 ${rw.yearsText} · 相比不理财干花多撑 ${rw.bonusYears} 年（${rw.bonusDays.toLocaleString()}天）· 躺平实力击败全国 ${res.rankInfo.beatRunwayPct}% 同龄人`;
@@ -1594,7 +1713,7 @@ window.FREEDOM_SHARE_CONFIG = {
       </div>
     `;
 
-    modal.classList.add("open");
+    openModalSafe(modal);
   }
 
   function exportAllCitiesCSV() {
@@ -1738,7 +1857,7 @@ window.FREEDOM_SHARE_CONFIG = {
       `;
     }
 
-    modal.classList.add("open");
+    openModalSafe(modal);
   }
 
   // 生成标准 ISO/IEC 18004 真二维码 SVG 矩阵（含 Quiet Zone 白边，手机相机与微信可真实扫描）
@@ -1813,6 +1932,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.querySelectorAll("#poster-style-tabs .poster-style-tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.pstyle === state.posterStyle);
     });
+    window.MotionUI?.syncSegmentedThumb(document.getElementById("poster-style-tabs"), !isMotionInitialized);
     document.querySelectorAll("#poster-toggle-chips .toggle-chip").forEach((btn) => {
       const key = btn.dataset.ptoggle;
       btn.classList.toggle("active", Boolean(opts[key]));
@@ -1971,7 +2091,7 @@ window.FREEDOM_SHARE_CONFIG = {
       return;
     }
     renderPosterModalContent();
-    document.getElementById("modal-receipt").classList.add("open");
+    openModalSafe(document.getElementById("modal-receipt"));
   }
 
   // Canvas 通用工具：自动换行拆分
@@ -2486,6 +2606,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("core-mode-switch").addEventListener("click", (e) => {
       const btn = e.target.closest(".core-mode-btn");
       if (!btn) return;
+      window.MotionUI?.haptic(6);
       state.coreMode = btn.dataset.cmode;
       syncInputsFromState();
       updateAll();
@@ -2493,12 +2614,14 @@ window.FREEDOM_SHARE_CONFIG = {
 
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
+        window.MotionUI?.haptic(6);
         document.querySelectorAll(".nav-tab").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         const tab = btn.dataset.tab;
         document.getElementById("pane-calc").classList.toggle("active", tab === "calc");
         document.getElementById("pane-optimize").classList.toggle("active", tab === "optimize");
         document.getElementById("pane-reports").classList.toggle("active", tab === "reports");
+        window.MotionUI?.syncSegmentedThumb(document.querySelector(".nav-tabs"), false);
       });
     });
 
@@ -2524,6 +2647,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("btn-bar-reset").addEventListener("click", resetStateToDefault);
 
     document.getElementById("btn-calc-reveal").addEventListener("click", () => {
+      window.MotionUI?.haptic(8);
       const fromWan = state.isCalculated ? lastRevealedTargetWan : 0;
       const fromYears = state.isCalculated ? lastRevealedRunwayYears : 0;
       runCalculateAnimation({ fromTargetWan: fromWan, fromRunwayYears: fromYears });
@@ -2558,6 +2682,7 @@ window.FREEDOM_SHARE_CONFIG = {
       document.getElementById("pane-calc").classList.remove("active");
       document.getElementById("pane-optimize").classList.add("active");
       document.getElementById("pane-reports").classList.remove("active");
+      window.MotionUI?.syncSegmentedThumb(document.querySelector(".nav-tabs"), false);
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
@@ -2605,8 +2730,11 @@ window.FREEDOM_SHARE_CONFIG = {
 
     // 03. 子女婚嫁支持折叠面板
     document.getElementById("btn-toggle-marriage-box").addEventListener("click", () => {
+      const box = document.getElementById("marriage-ext-body");
       const isCurrentlyOpen =
-        document.getElementById("marriage-ext-body")?.style.display !== "none";
+        box && box.dataset.disclosureOpen !== undefined
+          ? box.dataset.disclosureOpen === "true"
+          : box?.style.display !== "none";
       state.marriagePanelOpen = !isCurrentlyOpen;
       syncInputsFromState();
       saveStateToStorage();
@@ -2614,7 +2742,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        document.querySelectorAll(".modal-overlay.open").forEach((m) => m.classList.remove("open"));
+        document.querySelectorAll(".modal-overlay.open").forEach((m) => closeModalSafe(m));
         if (citySearchRes) citySearchRes.style.display = "none";
       }
     });
@@ -2629,9 +2757,11 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("poster-style-tabs").addEventListener("click", (e) => {
       const tab = e.target.closest("[data-pstyle]");
       if (!tab) return;
+      window.MotionUI?.haptic(6);
       state.posterStyle = tab.dataset.pstyle;
       saveStateToStorage();
       renderPosterModalContent();
+      window.MotionUI?.crossfadeElement(document.getElementById("receipt-render-area"));
     });
 
     // 海报显示项切换
@@ -2645,8 +2775,10 @@ window.FREEDOM_SHARE_CONFIG = {
     });
 
     document.getElementById("btn-switch-roast").addEventListener("click", () => {
+      window.MotionUI?.haptic(6);
       state.roastIdx = (state.roastIdx + 1) % 3;
       renderPosterModalContent();
+      window.MotionUI?.crossfadeElement(document.getElementById("receipt-render-area"));
     });
 
     document.getElementById("btn-copy-share-link").addEventListener("click", () => {
@@ -2764,7 +2896,7 @@ window.FREEDOM_SHARE_CONFIG = {
       }
 
       if (e.target.id === "btn-got-it" || e.target.id === "btn-close-explain" || e.target.id === "modal-explain") {
-        document.getElementById("modal-explain").classList.remove("open");
+        closeModalSafe(document.getElementById("modal-explain"));
         return;
       }
 
@@ -2773,12 +2905,12 @@ window.FREEDOM_SHARE_CONFIG = {
         e.target.id === "btn-modal-close-doc" ||
         e.target.id === "modal-doc-viewer"
       ) {
-        document.getElementById("modal-doc-viewer").classList.remove("open");
+        closeModalSafe(document.getElementById("modal-doc-viewer"));
         return;
       }
 
       if (e.target.id === "btn-close-receipt" || e.target.id === "modal-receipt") {
-        document.getElementById("modal-receipt").classList.remove("open");
+        closeModalSafe(document.getElementById("modal-receipt"));
         return;
       }
 
@@ -2847,6 +2979,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("housing-mode-group").addEventListener("click", (e) => {
       const btn = e.target.closest(".seg-opt");
       if (!btn) return;
+      window.MotionUI?.haptic(6);
       state.housingMode = btn.dataset.hmode;
       state.activePersona = "";
       markDirtyIfCalculated();
@@ -2949,8 +3082,10 @@ window.FREEDOM_SHARE_CONFIG = {
       document.querySelectorAll("#child-count-grid .seg-opt").forEach((btn) => {
         btn.classList.toggle("active", Number(btn.dataset.count) === Number(state.childCount));
       });
-      document.getElementById("panel-child-cost").style.display =
-        state.childCount > 0 ? "block" : "none";
+      window.MotionUI?.syncSegmentedThumb(document.getElementById("child-count-grid"), false);
+      setDisclosure(document.getElementById("panel-child-cost"), state.childCount > 0, {
+        immediate: false
+      });
       markDirtyIfCalculated();
       updateAll();
     });
@@ -3074,6 +3209,7 @@ window.FREEDOM_SHARE_CONFIG = {
     document.getElementById("engine-grid").addEventListener("click", (e) => {
       const btn = e.target.closest(".seg-opt");
       if (!btn) return;
+      window.MotionUI?.haptic(6);
       state.formulaMode = btn.dataset.fmode;
       state.activePersona = "";
       markDirtyIfCalculated();
