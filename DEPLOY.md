@@ -37,3 +37,17 @@
 
 在 Cloudflare Dashboard -> **`freedom-pricer`** -> **Metrics / Web Analytics** 页面直接点击 **Enable Web Analytics**：
 - Cloudflare 会在边缘层自动注入轻量无 Cookie 统计脚本（无需改代码，也能在 [index.html](index.html) 底部预留槽位手动接入百度统计或 Umami）。
+
+---
+
+## 四、2027 / 2028 年统计数据自动更新机制
+
+1. **CPI 与生活通胀基准（全自动）**：
+   - 项目内置 [scripts/update-macro-data.mjs](scripts/update-macro-data.mjs)（对接世界银行官方公开 API `FP.CPI.TOTL.ZG`），本地随时可运行：
+     ```powershell
+     node scripts\update-macro-data.mjs
+     .\deploy.ps1
+     ```
+   - [.github/workflows/annual-data-refresh.yml](.github/workflows/annual-data-refresh.yml) 已配置为每年 **3 月 15 日**（各地年度统计公报出齐后）自动拉取最新 CPI 并更新 `data/benchmarks.json`；如把仓库推到 GitHub 并在 Repo Settings 配置 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，即可全程免人工自动刷新上线。
+2. **各地套均房价与房租（建议每年抽检一次）**：
+   - 房价、房租在不同城市冷暖分化较大且无统一免鉴权权威接口，建议每年春季花 10 分钟结合国家统计局 70 城房价指数抽查微调 [js/data.js](js/data.js) 中的热门城市参考值，并运行 `.\deploy.ps1` 发布。

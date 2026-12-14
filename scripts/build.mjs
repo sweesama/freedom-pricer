@@ -15,7 +15,7 @@ const PUBLIC_FILES = [
   "manifest.webmanifest"
 ];
 
-const PUBLIC_DIRS = ["css", "js", "assets"];
+const PUBLIC_DIRS = ["css", "js", "assets", "data"];
 
 fs.rmSync(distDir, { recursive: true, force: true });
 fs.mkdirSync(distDir, { recursive: true });

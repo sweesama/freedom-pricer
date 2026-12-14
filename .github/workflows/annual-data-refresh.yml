@@ -1,0 +1,46 @@
+name: Annual Macro CPI & Benchmark Refresh
+
+on:
+  schedule:
+    # 每年 3 月 15 日（全国及地方统计公报发布后）自动同步最新世界银行 CPI 数据
+    - cron: "0 2 15 3 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Refresh macro CPI benchmarks
+        run: node scripts/update-macro-data.mjs
+
+      - name: Build static bundle
+        run: node scripts/build.mjs
+
+      - name: Commit refreshed benchmarks if changed
+        run: |
+          if [ -n "$(git status --porcelain data/benchmarks.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add data/benchmarks.json
+            git commit -m "chore(data): annual CPI benchmark refresh"
+            git push
+          fi
+
+      - name: Deploy to Cloudflare Pages
+        if: secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != ''
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=freedom-pricer --branch=main

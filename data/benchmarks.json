@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "yearLabel": "2025–2026",
+  "lastUpdated": "2026-12-14",
+  "baseYear": 2025,
+  "cpiAdjustmentFactor": 1,
+  "countryCpi": {
+    "CHN": {
+      "latestYear": 2025,
+      "latestCpiPct": 0.06,
+      "factorFrom2025": 1
+    },
+    "THA": {
+      "latestYear": 2025,
+      "latestCpiPct": -0.13,
+      "factorFrom2025": 1
+    },
+    "JPN": {
+      "latestYear": 2025,
+      "latestCpiPct": 3.17,
+      "factorFrom2025": 1
+    },
+    "MYS": {
+      "latestYear": 2025,
+      "latestCpiPct": 1.38,
+      "factorFrom2025": 1
+    },
+    "VNM": {
+      "latestYear": 2025,
+      "latestCpiPct": 3.31,
+      "factorFrom2025": 1
+    },
+    "IDN": {
+      "latestYear": 2025,
+      "latestCpiPct": 1.91,
+      "factorFrom2025": 1
+    },
+    "SGP": {
+      "latestYear": 2025,
+      "latestCpiPct": 0.9,
+      "factorFrom2025": 1
+    },
+    "SRB": {
+      "latestYear": 2025,
+      "latestCpiPct": 3.89,
+      "factorFrom2025": 1
+    },
+    "TUR": {
+      "latestYear": 2025,
+      "latestCpiPct": 34.88,
+      "factorFrom2025": 1
+    },
+    "GRC": {
+      "latestYear": 2025,
+      "latestCpiPct": 2.48,
+      "factorFrom2025": 1
+    },
+    "PRT": {
+      "latestYear": 2025,
+      "latestCpiPct": 2.34,
+      "factorFrom2025": 1
+    },
+    "ESP": {
+      "latestYear": 2025,
+      "latestCpiPct": 2.67,
+      "factorFrom2025": 1
+    },
+    "DEU": {
+      "latestYear": 2025,
+      "latestCpiPct": 2.17,
+      "factorFrom2025": 1
+    },
+    "GBR": {
+      "latestYear": 2025,
+      "latestCpiPct": 3.88,
+      "factorFrom2025": 1
+    },
+    "USA": {
+      "latestYear": 2024,
+      "latestCpiPct": 2.95,
+      "factorFrom2025": 1
+    },
+    "CAN": {
+      "latestYear": 2025,
+      "latestCpiPct": 2.07,
+      "factorFrom2025": 1
+    },
+    "AUS": {
+      "latestYear": 2025,
+      "latestCpiPct": 2.87,
+      "factorFrom2025": 1
+    },
+    "NZL": {
+      "latestYear": 2025,
+      "latestCpiPct": 2.84,
+      "factorFrom2025": 1
+    },
+    "MEX": {
+      "latestYear": 2025,
+      "latestCpiPct": 3.81,
+      "factorFrom2025": 1
+    }
+  },
+  "sourceSummary": "国家统计局及各地 2025–2026 统计公报 + 世界银行公开 CPI 指数 (FP.CPI.TOTL.ZG)",
+  "cityOverrides": {}
+}

@@ -25,11 +25,15 @@ window.FREEDOM_SHARE_CONFIG = {
   getCompactShareUrl(state) {
     const base = this.getBaseUrl();
     const params = new URLSearchParams();
-    if (state.isCitySkipped) {
+    if (state.customCityName && state.customCityName.trim()) {
+      params.set("cn", state.customCityName.trim());
+      if (state.cityId) params.set("c", state.cityId);
+    } else if (state.isCitySkipped) {
       params.set("skip", "1");
     } else if (state.cityId) {
       params.set("c", state.cityId);
     }
+    if (state.householdType === "couple") params.set("hh", "couple");
     if (state.coreMode === "runway") params.set("m", "runway");
     if (state.formulaMode && state.formulaMode !== "xiaolin_480") {
       params.set("fm", state.formulaMode);
@@ -76,13 +80,16 @@ window.FREEDOM_SHARE_CONFIG = {
 (function () {
   const DATA = window.FREEDOM_DATA;
   const CALC = window.FreedomCalculator;
-  const STORAGE_KEY = "freedom_pricer_state_v7";
+  const STORAGE_KEY = "freedom_pricer_state_v10";
 
   const DEFAULT_STATE = {
+    isCalculated: false,
     coreMode: "target", // "target" | "runway"
-    activePersona: "middle_family",
+    householdType: "solo", // "solo" | "couple"
+    activePersona: "",
     groupId: "cn_new_tier1",
     cityId: "chengdu",
+    customCityName: "",
     isCitySkipped: false,
     monthlyExpense: 8000,
     housingMode: "buy",
@@ -93,6 +100,7 @@ window.FREEDOM_SHARE_CONFIG = {
     childEduStage: "age22", // "age18" | "age22"
     childCostWan: 62,
     childMarriageWan: 0,
+    marriagePanelOpen: false,
     medicalReserveWan: 40,
     currentAge: 35,
     lifeExpectancy: 85,
@@ -122,6 +130,12 @@ window.FREEDOM_SHARE_CONFIG = {
   let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
   let lastResult = null;
   let toastTimer = null;
+  let calcAnimRaf = null;
+  let calcTickerTimers = [];
+  let prevStateSnapshot = null;
+  let feedbackMode = ""; // "" | "cut" | "upgrade"
+  let activeDeltaTargetWan = null;
+  let activeDeltaRunwayYears = null;
 
   function showToast(message) {
     const el = document.getElementById("toast-banner");
@@ -131,7 +145,18 @@ window.FREEDOM_SHARE_CONFIG = {
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       el.classList.remove("show");
-    }, 2200);
+    }, 2400);
+  }
+
+  function clearCalcAnimation() {
+    if (calcAnimRaf) {
+      cancelAnimationFrame(calcAnimRaf);
+      calcAnimRaf = null;
+    }
+    calcTickerTimers.forEach((t) => clearTimeout(t));
+    calcTickerTimers = [];
+    const ticker = document.getElementById("hero-calc-ticker");
+    if (ticker) ticker.style.display = "none";
   }
 
   function saveStateToStorage() {
@@ -153,6 +178,9 @@ window.FREEDOM_SHARE_CONFIG = {
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object") return;
       Object.assign(state, parsed);
+      state.isCalculated = Boolean(parsed.isCalculated);
+      state.householdType = parsed.householdType === "couple" ? "couple" : "solo";
+      state.customCityName = typeof parsed.customCityName === "string" ? parsed.customCityName : "";
       state.currentAge = Math.max(12, Math.min(85, Number(state.currentAge) || 35));
       state.lifeExpectancy = Math.max(
         state.currentAge + 1,
@@ -172,6 +200,11 @@ window.FREEDOM_SHARE_CONFIG = {
   }
 
   function resetStateToDefault() {
+    clearCalcAnimation();
+    prevStateSnapshot = null;
+    feedbackMode = "";
+    activeDeltaTargetWan = null;
+    activeDeltaRunwayYears = null;
     try {
       if (typeof localStorage !== "undefined") {
         localStorage.removeItem(STORAGE_KEY);
@@ -183,9 +216,45 @@ window.FREEDOM_SHARE_CONFIG = {
       // ignore
     }
     state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    const searchInput = document.getElementById("city-search-input");
+    const clearBtn = document.getElementById("btn-clear-city-search");
+    const searchRes = document.getElementById("city-search-results");
+    if (searchInput) searchInput.value = "";
+    if (clearBtn) clearBtn.style.display = "none";
+    if (searchRes) searchRes.style.display = "none";
     syncInputsFromState();
     updateAll();
-    showToast("已清除本地记录并恢复默认方案");
+    showToast("已清除本地记录并恢复默认悬念状态");
+  }
+
+  function refreshDataFreshnessLabels() {
+    const meta = DATA.dataMeta || { yearLabel: "2025–2026", lastUpdated: "2026-12-14" };
+    const reportsEl = document.getElementById("reports-data-freshness");
+    const footerEl = document.getElementById("footer-data-freshness");
+    if (reportsEl) {
+      reportsEl.textContent = `基准版本：${meta.yearLabel}（最近更新 ${meta.lastUpdated}）· 支持每年自动同步世界银行 CPI`;
+    }
+    if (footerEl) {
+      footerEl.textContent = `自由标价器 · 参考数据源自国家统计局及各地 ${meta.yearLabel} 统计公报与世界银行 CPI（${meta.lastUpdated}）`;
+    }
+  }
+
+  async function loadRemoteBenchmarks() {
+    try {
+      if (typeof fetch !== "function" || window.location.protocol === "file:") return;
+      const resp = await fetch("data/benchmarks.json", { cache: "no-cache" });
+      if (!resp.ok) return;
+      const bm = await resp.json();
+      if (!bm || typeof bm !== "object") return;
+      DATA.dataMeta = {
+        yearLabel: bm.yearLabel || "2025–2026",
+        lastUpdated: bm.lastUpdated || "2026-12-14",
+        cpiAdjustmentFactor: Number(bm.cpiAdjustmentFactor) || 1.0
+      };
+      refreshDataFreshnessLabels();
+    } catch (_) {
+      // ignore offline or fetch errors gracefully
+    }
   }
 
   function init() {
@@ -203,23 +272,32 @@ window.FREEDOM_SHARE_CONFIG = {
     renderMarriagePresets();
     renderMedicalPresets();
     renderAuthoritativeReports();
+    refreshDataFreshnessLabels();
     bindEvents();
     syncInputsFromState();
     updateAll();
+    loadRemoteBenchmarks();
     if (loadedFromShare) {
-      showToast("已载入分享方案，滑动滑块即可改成你的数字");
+      showToast("已载入分享方案，可直接调整数字再点击计算");
     }
   }
 
-  // 解析分享链接参数还原配置（优先级高于 localStorage，且先重置默认值防止本地缓存串台）
+  // 解析分享链接参数还原配置（优先级高于 localStorage，且直接揭晓分享方案结果）
   function loadStateFromUrlParams() {
     try {
       const sp = new URLSearchParams(window.location.search);
-      if (!sp.has("exp") && !sp.has("sav") && !sp.has("c") && !sp.has("skip")) return false;
+      if (!sp.has("exp") && !sp.has("sav") && !sp.has("c") && !sp.has("skip") && !sp.has("cn")) {
+        return false;
+      }
 
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      state.isCalculated = true;
       const parseNum = (v, fallback) =>
         v !== null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : fallback;
+
+      if (sp.get("cn")) {
+        state.customCityName = sp.get("cn").slice(0, 24);
+      }
 
       if (sp.get("skip") === "1") {
         state.isCitySkipped = true;
@@ -228,6 +306,10 @@ window.FREEDOM_SHARE_CONFIG = {
         state.groupId = found.group.id;
         state.cityId = found.city.id;
         state.isCitySkipped = false;
+      }
+
+      if (sp.get("hh") === "couple") {
+        state.householdType = "couple";
       }
 
       const mode = sp.get("m");
@@ -252,7 +334,10 @@ window.FREEDOM_SHARE_CONFIG = {
         state.childCount = Math.max(0, Math.min(20, Math.round(parseNum(sp.get("cc"), 0))));
       }
       if (sp.has("ce")) state.childCostWan = Math.max(0, parseNum(sp.get("ce"), 0));
-      if (sp.has("cm")) state.childMarriageWan = Math.max(0, parseNum(sp.get("cm"), 0));
+      if (sp.has("cm")) {
+        state.childMarriageWan = Math.max(0, parseNum(sp.get("cm"), 0));
+        if (state.childMarriageWan > 0) state.marriagePanelOpen = true;
+      }
       if (sp.has("med")) state.medicalReserveWan = Math.max(0, parseNum(sp.get("med"), 40));
 
       if (sp.has("age")) {
@@ -280,7 +365,15 @@ window.FREEDOM_SHARE_CONFIG = {
     container.innerHTML = DATA.personas
       .map((p) => {
         const computedTotal = Math.round(CALC.compute(p.config).totalWan);
-        return `<button type="button" class="grid-tile-btn ${state.activePersona === p.id ? "active" : ""}" data-persona="${p.id}"><span class="tile-title">${p.name}</span><span class="tile-sub tabular-nums">${computedTotal.toLocaleString()}万</span></button>`;
+        return `
+        <button type="button" class="grid-tile-btn persona-tile-btn ${state.activePersona === p.id ? "active" : ""}" data-persona="${p.id}">
+          <div class="tile-head-row">
+            <span class="tile-title">${p.name}</span>
+            <span class="tile-people-badge">${p.peopleLabel}</span>
+          </div>
+          <span class="tile-scene">${p.sceneDesc}</span>
+          <span class="tile-sub tabular-nums">约 ${computedTotal.toLocaleString()}万</span>
+        </button>`;
       })
       .join("");
   }
@@ -290,10 +383,10 @@ window.FREEDOM_SHARE_CONFIG = {
     const citySelect = document.getElementById("city-select");
 
     groupSelect.innerHTML = DATA.locationGroups
-      .map(
-        (g) =>
-          `<option value="${g.id}" ${state.groupId === g.id ? "selected" : ""}>${g.name}（${g.cities.length}城）</option>`
-      )
+      .map((g) => {
+        const unitLabel = g.id === "cn_tier_fallback" ? `${g.cities.length}档` : `代表样本 ${g.cities.length} 城`;
+        return `<option value="${g.id}" ${state.groupId === g.id ? "selected" : ""}>${g.name}（${unitLabel}）</option>`;
+      })
       .join("");
 
     const activeGroup =
@@ -508,7 +601,10 @@ window.FREEDOM_SHARE_CONFIG = {
 
     renderCityDropdowns();
 
-    // 01. 日常开销
+    // 01. 日常开销与人数口径
+    document.querySelectorAll("#household-mode-group .seg-opt").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.hhtype === state.householdType);
+    });
     document.getElementById("slider-expense").value = Math.min(100000, state.monthlyExpense);
     document.getElementById("input-expense").value = state.monthlyExpense;
     document.querySelectorAll("#expense-presets .p-pill").forEach((chip) => {
@@ -560,6 +656,20 @@ window.FREEDOM_SHARE_CONFIG = {
 
     document.getElementById("slider-child-marriage").value = Math.min(1000, state.childMarriageWan);
     document.getElementById("input-child-marriage").value = state.childMarriageWan;
+    const isMarriageOpen = Boolean(state.marriagePanelOpen) || Number(state.childMarriageWan) > 0;
+    const marriageBody = document.getElementById("marriage-ext-body");
+    const toggleBtn = document.getElementById("btn-toggle-marriage-box");
+    const toggleLbl = document.getElementById("marriage-toggle-label");
+    const toggleArr = document.getElementById("marriage-toggle-arrow");
+    if (marriageBody) marriageBody.style.display = isMarriageOpen ? "block" : "none";
+    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(isMarriageOpen));
+    if (toggleLbl) {
+      toggleLbl.textContent =
+        Number(state.childMarriageWan) > 0
+          ? `+ 子女买房 / 彩礼 / 嫁妆支持（已选 +${state.childMarriageWan} 万/孩）`
+          : `+ 选配子女买房 / 彩礼 / 嫁妆支持（可选，当前 0 万）`;
+    }
+    if (toggleArr) toggleArr.textContent = isMarriageOpen ? "收起 ↑" : "展开 ↓";
     renderMarriagePresets();
 
     // 04. 医疗储备
@@ -597,9 +707,322 @@ window.FREEDOM_SHARE_CONFIG = {
     updateAllSliderFills();
   }
 
+  function updateStickyAndCtaBar(res) {
+    const heroCard = document.getElementById("hero-card");
+    if (heroCard) heroCard.classList.toggle("is-mystery", !state.isCalculated);
+
+    const isCalc = Boolean(state.isCalculated);
+    const ctaHead = document.getElementById("cta-headline");
+    const ctaSub = document.getElementById("cta-subdesc");
+    const btnReveal = document.getElementById("btn-calc-reveal");
+    const btnPoster = document.getElementById("btn-open-pass");
+
+    if (ctaHead && ctaSub && btnReveal && btnPoster) {
+      if (!isCalc) {
+        ctaHead.textContent = "账本选好了？点击汇总你的自由标价";
+        ctaSub.textContent = "将依次汇总日常、居住、子女与医疗 4 项本金，揭晓你的段位与全国击败率";
+        btnReveal.style.display = "inline-flex";
+        btnPoster.style.display = "none";
+      } else {
+        ctaHead.textContent = "算清自己的数字了？印一张专属的「自由段位海报」";
+        ctaSub.textContent = "内置自由日报、典藏集换卡、留白朱印签三套平面版式，支持自选显隐项与扫码分享";
+        btnReveal.style.display = "none";
+        btnPoster.style.display = "inline-flex";
+      }
+    }
+
+    const dockSummary = document.getElementById("sticky-dock-summary");
+    const dockPrimary = document.getElementById("btn-dock-primary");
+    if (dockSummary) {
+      const hhTxt = state.householdType === "couple" ? "2人/家庭" : "1人";
+      const houseTxt =
+        state.housingMode === "own_paid"
+          ? "自有房"
+          : state.housingMode === "buy"
+          ? `购房${state.housePriceWan}万`
+          : `月租¥${Number(state.monthlyRent).toLocaleString()}`;
+      dockSummary.textContent = isCalc
+        ? `${res.displayCityName} · ${hhTxt} · 已揭晓：¥${res.totalWan.toFixed(0)}万 / 可躺${res.runway.isPerpetual ? "永久" : `${res.runway.investYears.toFixed(1)}年`}`
+        : `已选：${res.displayCityName} · ${hhTxt} · 月花¥${Number(state.monthlyExpense).toLocaleString()} · ${houseTxt}`;
+    }
+    if (dockPrimary) {
+      dockPrimary.textContent = isCalc ? "生成我的「自由段位海报」" : "开始计算并揭晓";
+      dockPrimary.classList.toggle("is-dark", isCalc);
+    }
+
+    const stickyDock = document.getElementById("sticky-calc-dock");
+    if (stickyDock) {
+      const calcPaneActive = document.getElementById("pane-calc")?.classList.contains("active");
+      const anyModalOpen = Boolean(document.querySelector(".modal-overlay.open"));
+      stickyDock.style.display = calcPaneActive && !anyModalOpen ? "block" : "none";
+    }
+  }
+
+  function renderFeedbackPanel(res) {
+    const dock = document.getElementById("result-feedback-dock");
+    const body = document.getElementById("feedback-panel-body");
+    const undoBtn = document.getElementById("btn-undo-tune");
+    const btnHigh = document.getElementById("btn-fb-too-high");
+    const btnLow = document.getElementById("btn-fb-too-low");
+    if (!dock || !body) return;
+
+    dock.style.display = state.isCalculated ? "block" : "none";
+    if (!state.isCalculated) return;
+
+    if (undoBtn) {
+      undoBtn.style.display = prevStateSnapshot ? "inline-block" : "none";
+    }
+    if (btnHigh) btnHigh.classList.toggle("active", feedbackMode === "cut");
+    if (btnLow) btnLow.classList.toggle("active", feedbackMode === "upgrade");
+
+    if (!feedbackMode) {
+      body.style.display = "none";
+      body.innerHTML = "";
+      return;
+    }
+
+    body.style.display = "flex";
+    if (feedbackMode === "cut") {
+      const cuts = res.levers || [];
+      if (cuts.length === 0) {
+        body.innerHTML = `<div style="font-size:12.5px;color:var(--ink-secondary);padding:6px;">当前预算已经很克制了；如需继续压缩门槛，试试顶部切换更低物价的城市或减少租房面积。</div>`;
+        return;
+      }
+      body.innerHTML = cuts
+        .slice(0, 4)
+        .map(
+          (lv, idx) => `
+          <div class="feedback-action-card">
+            <div class="feedback-action-info">
+              <div class="feedback-action-title">${lv.title}</div>
+              <div class="feedback-action-desc">${lv.desc}</div>
+            </div>
+            <button type="button" class="feedback-apply-btn" data-fb-kind="cut" data-fb-idx="${idx}">
+              砍掉 -¥${lv.savedWan.toFixed(0)}万
+            </button>
+          </div>
+        `
+        )
+        .join("");
+    } else {
+      const ups = res.upgradeLevers || [];
+      body.innerHTML = ups
+        .slice(0, 4)
+        .map(
+          (up, idx) => `
+          <div class="feedback-action-card">
+            <div class="feedback-action-info">
+              <div class="feedback-action-title">${up.title}</div>
+              <div class="feedback-action-desc">${up.desc}</div>
+            </div>
+            <button type="button" class="feedback-apply-btn" data-fb-kind="upgrade" data-fb-idx="${idx}">
+              加上 +¥${up.addedWan.toFixed(0)}万
+            </button>
+          </div>
+        `
+        )
+        .join("");
+    }
+  }
+
+  function applyQuickTune(kind, idx) {
+    if (!lastResult) return;
+    const list = kind === "cut" ? lastResult.levers : lastResult.upgradeLevers;
+    const item = list && list[idx];
+    if (!item || !item.actionPayload) return;
+
+    const oldTargetWan = lastResult.totalWan;
+    const oldRunwayYears = lastResult.runway.investYears;
+    prevStateSnapshot = JSON.parse(JSON.stringify(state));
+
+    state.activePersona = "";
+    Object.assign(state, item.actionPayload);
+    syncInputsFromState();
+    runCalculateAnimation({ fromTargetWan: oldTargetWan, fromRunwayYears: oldRunwayYears });
+    showToast(
+      kind === "cut"
+        ? `已试着精简该项目，省下约 ¥${item.savedWan.toFixed(0)} 万`
+        : `已试着加厚该项品质预算，增配约 ¥${item.addedWan.toFixed(0)} 万`
+    );
+  }
+
+  function runCalculateAnimation(options = {}) {
+    clearCalcAnimation();
+    state.isCalculated = true;
+    const fromTargetWan = Number.isFinite(options.fromTargetWan) ? options.fromTargetWan : 0;
+    const fromRunwayYears = Number.isFinite(options.fromRunwayYears) ? options.fromRunwayYears : 0;
+    const showDelta = fromTargetWan > 0 || fromRunwayYears > 0;
+
+    updateAll();
+    const res = lastResult;
+    if (!res) return;
+
+    const heroCard = document.getElementById("hero-card");
+    if (heroCard && !options.noScroll) {
+      const rect = heroCard.getBoundingClientRect();
+      if (rect.top < 0 || rect.top > window.innerHeight * 0.45) {
+        heroCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    const ticker = document.getElementById("hero-calc-ticker");
+    const targetAmtEl = document.getElementById("res-total-wan");
+    const runwayAmtEl = document.getElementById("runway-years-num");
+    const deltaHeroEl = document.getElementById("hero-delta-badge");
+    const deltaRunwayEl = document.getElementById("runway-delta-badge");
+
+    if (deltaHeroEl) deltaHeroEl.style.display = "none";
+    if (deltaRunwayEl) deltaRunwayEl.style.display = "none";
+    activeDeltaTargetWan = null;
+    activeDeltaRunwayYears = null;
+
+    if (ticker) {
+      const stages = [
+        "正在汇总 01 日常开销（" + (state.householdType === "couple" ? "2人/家庭口径" : "1人口径") + "）…",
+        "正在汇总 02 居住成本（" + res.breakdown[1].detail + "）…",
+        "正在汇总 03 子女与成家 + 04 医疗养老安全垫…",
+        "生成最终自由标价与段位评估"
+      ];
+      ticker.style.display = "flex";
+      ticker.innerHTML = `<span>${stages[0]}</span><span class="tabular-nums">Step 1/4</span>`;
+      stages.forEach((msg, i) => {
+        if (i === 0) return;
+        const t = setTimeout(() => {
+          if (ticker) {
+            ticker.innerHTML = `<span>${msg}</span><span class="tabular-nums">Step ${i + 1}/4</span>`;
+          }
+        }, i * 190);
+        calcTickerTimers.push(t);
+      });
+      const endT = setTimeout(() => {
+        if (ticker) ticker.style.display = "none";
+      }, 920);
+      calcTickerTimers.push(endT);
+    }
+
+    const toTargetWan = res.totalWan;
+    const toRunwayYears = res.runway.isPerpetual ? res.remainingLifeYears : res.runway.investYears;
+    const duration = 740;
+    const startTs = performance.now();
+
+    const stepFrame = (now) => {
+      const progress = Math.min(1, (now - startTs) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+
+      if (targetAmtEl && state.coreMode === "target") {
+        const cur = fromTargetWan + (toTargetWan - fromTargetWan) * eased;
+        targetAmtEl.textContent = cur.toFixed(1);
+      }
+      if (runwayAmtEl && state.coreMode === "runway" && !res.runway.isPerpetual) {
+        const curY = fromRunwayYears + (toRunwayYears - fromRunwayYears) * eased;
+        runwayAmtEl.textContent = curY.toFixed(1);
+      }
+
+      if (progress < 1) {
+        calcAnimRaf = requestAnimationFrame(stepFrame);
+      } else {
+        calcAnimRaf = null;
+        if (targetAmtEl) targetAmtEl.textContent = toTargetWan.toFixed(1);
+        if (runwayAmtEl) {
+          runwayAmtEl.textContent = res.runway.isPerpetual ? "永久躺平" : toRunwayYears.toFixed(1);
+        }
+        document.querySelectorAll(".hero-rank-pill").forEach((pill) => {
+          pill.classList.remove("reveal-pop");
+          void pill.offsetWidth;
+          pill.classList.add("reveal-pop");
+        });
+
+        if (showDelta) {
+          const diffWan = toTargetWan - fromTargetWan;
+          if (Math.abs(diffWan) >= 0.5) {
+            activeDeltaTargetWan = diffWan;
+            if (deltaHeroEl) {
+              deltaHeroEl.textContent = `${diffWan < 0 ? "" : "+"}${diffWan.toFixed(1)} 万`;
+              deltaHeroEl.className = `hero-delta-badge ${diffWan < 0 ? "is-down" : "is-up"}`;
+              deltaHeroEl.style.display = "inline-flex";
+            }
+          }
+          const diffYears = toRunwayYears - fromRunwayYears;
+          if (!res.runway.isPerpetual && Math.abs(diffYears) >= 0.1) {
+            activeDeltaRunwayYears = diffYears;
+            if (deltaRunwayEl) {
+              deltaRunwayEl.textContent = `${diffYears > 0 ? "+" : ""}${diffYears.toFixed(1)} 年`;
+              deltaRunwayEl.className = `hero-delta-badge ${diffYears > 0 ? "is-down" : "is-up"}`;
+              deltaRunwayEl.style.display = "inline-flex";
+            }
+          }
+        }
+      }
+    };
+    calcAnimRaf = requestAnimationFrame(stepFrame);
+  }
+
+  function renderCitySearchResults(rawQuery) {
+    const resBox = document.getElementById("city-search-results");
+    const clearBtn = document.getElementById("btn-clear-city-search");
+    if (!resBox) return;
+
+    const q = (rawQuery || "").trim();
+    if (clearBtn) clearBtn.style.display = q ? "inline-flex" : "none";
+    if (!q) {
+      resBox.style.display = "none";
+      resBox.innerHTML = "";
+      return;
+    }
+
+    const qLower = q.toLowerCase();
+    const matches = [];
+    DATA.locationGroups.forEach((g) => {
+      g.cities.forEach((c) => {
+        const hay = `${c.name} ${c.tag} ${g.name}`.toLowerCase();
+        if (hay.includes(qLower)) {
+          matches.push({ group: g, city: c });
+        }
+      });
+    });
+
+    const hasExactMatch = matches.some((m) => m.city.name === q);
+    const matchHtml = matches
+      .slice(0, 8)
+      .map(
+        (m) => `
+      <button type="button" class="city-search-item" data-search-group="${m.group.id}" data-search-city="${m.city.id}">
+        <span class="city-search-item-main">${m.city.name} <span style="font-weight:500;font-size:11.5px;color:var(--ink-muted);">· ${m.group.name}</span></span>
+        <span class="city-search-item-sub">月支¥${m.city.monthlyExpense.toLocaleString()} · 购房${m.city.housePriceWan}万</span>
+      </button>`
+      )
+      .join("");
+
+    let fallbackHtml = "";
+    if (!hasExactMatch) {
+      const tierGroup = DATA.locationGroups.find((g) => g.id === "cn_tier_fallback");
+      if (tierGroup) {
+        const headerNote =
+          matches.length === 0
+            ? `<div style="font-size:11.5px;color:var(--ink-secondary);padding:6px 10px 4px;">未直接收录「${q}」，选一个最接近的城市能级自动代入：</div>`
+            : `<div style="font-size:11.5px;color:var(--ink-secondary);padding:8px 10px 4px;border-top:1px solid var(--border-light);margin-top:4px;">或直接将「${q}」按以下全国通用能级代入：</div>`;
+        fallbackHtml =
+          headerNote +
+          tierGroup.cities
+            .map(
+              (c) => `
+          <button type="button" class="city-search-item" data-search-group="${tierGroup.id}" data-search-city="${c.id}" data-custom-city="${q.replace(/"/g, "&quot;")}">
+            <span class="city-search-item-main">按「${q}」代入 · ${c.name}</span>
+            <span class="city-search-item-sub">月支¥${c.monthlyExpense.toLocaleString()} · 购房${c.housePriceWan}万</span>
+          </button>`
+            )
+            .join("");
+      }
+    }
+
+    resBox.innerHTML = matchHtml + fallbackHtml;
+    resBox.style.display = resBox.innerHTML ? "block" : "none";
+  }
+
   function updateAll() {
     const res = CALC.compute(state);
     lastResult = res;
+    const isCalc = Boolean(state.isCalculated);
 
     document.getElementById("tag-dwz-mult").textContent = `${res.dwzMult}倍花光`;
 
@@ -614,13 +1037,16 @@ window.FREEDOM_SHARE_CONFIG = {
 
     // 00：精简一行参考条
     const c = res.city;
+    const customCityNote = state.customCityName
+      ? ` · 已按「${state.customCityName}」套用该能级基准`
+      : "";
     document.getElementById("city-snapshot-bar").innerHTML = `
       <div>
         <strong>${c.name}参考基准：</strong>
         统计局人均 ¥${(c.statPerCapita || Math.round(c.monthlyExpense * 0.65)).toLocaleString()}/月 ·
         舒适月支 ¥${c.monthlyExpense.toLocaleString()}/月 ·
         购房 ${c.housePriceWan}万 ·
-        长租 ¥${c.monthlyRent.toLocaleString()}/月
+        长租 ¥${c.monthlyRent.toLocaleString()}/月${customCityNote}
         <span style="opacity:0.75;">（${c.yearbookTitle || c.sourceNote}）</span>
       </div>
       <button type="button" class="source-doc-btn" id="btn-view-city-yearbook">
@@ -629,57 +1055,104 @@ window.FREEDOM_SHARE_CONFIG = {
     `;
 
     // =========================================
-    // 渲染模式 A：财富自由需要多少钱
+    // 渲染模式 A：财富自由需要多少钱（未点计算前保持悬念问号）
     // =========================================
     document.getElementById("res-mode-badge").textContent = res.multInfo.modeLabel;
-    document.getElementById("hero-human-verdict").textContent = res.rankInfo.humanTargetVerdict;
-    document.getElementById("res-total-wan").textContent = res.totalWan.toFixed(1);
-    document.getElementById("hero-target-rank-text").textContent = res.rankInfo.ambitionRank.title;
-    document.getElementById("res-summary-line").textContent = res.oneLineSummary;
+    document.getElementById("res-summary-line").textContent = isCalc
+      ? res.oneLineSummary
+      : `当前已选：${res.oneLineSummary.replace("参考坐标：", "")}（选完点击计算揭晓）`;
 
     const paletteColors = ["#181715", "#C8432B", "#78736B", "#C5C0B6"];
-    document.getElementById("res-prop-bar").innerHTML = res.breakdown
-      .map(
-        (item, idx) => `
-      <div class="prop-seg" style="width:${Math.max(item.amountWan > 0 ? 3 : 0, item.pct)}%;background:${paletteColors[idx]};"></div>
-    `
-      )
-      .join("");
+    if (!isCalc) {
+      document.getElementById("hero-human-verdict").textContent =
+        "选好下方生活账本后点击「开始计算」，揭晓你的真实自由标价";
+      document.getElementById("res-total-wan").textContent = "? ? ?";
+      document.getElementById("hero-target-rank-lvl").textContent = "段位";
+      document.getElementById("hero-target-rank-text").textContent = "待揭晓 · 点击计算解锁段位";
+      const deltaHeroEl = document.getElementById("hero-delta-badge");
+      if (deltaHeroEl) deltaHeroEl.style.display = "none";
 
-    document.getElementById("res-prop-legend").innerHTML = res.breakdown
-      .map(
-        (item, idx) => `
-      <div class="legend-cell">
-        <div class="legend-left">
-          <span class="dot" style="background:${paletteColors[idx]};"></span>
-          <span>${item.name}</span>
+      document.getElementById("res-prop-bar").innerHTML = paletteColors
+        .map((clr) => `<div class="prop-seg" style="width:25%;background:${clr};opacity:0.25;"></div>`)
+        .join("");
+
+      document.getElementById("res-prop-legend").innerHTML = res.breakdown
+        .map(
+          (item, idx) => `
+        <div class="legend-cell">
+          <div class="legend-left">
+            <span class="dot" style="background:${paletteColors[idx]};"></span>
+            <span>${item.name}</span>
+          </div>
+          <span class="legend-val tabular-nums">待计算</span>
         </div>
-        <span class="legend-val tabular-nums">${item.amountWan.toFixed(0)}万</span>
-      </div>
-    `
-      )
-      .join("");
+      `
+        )
+        .join("");
+    } else {
+      document.getElementById("hero-human-verdict").textContent = res.rankInfo.humanTargetVerdict;
+      document.getElementById("res-total-wan").textContent = res.totalWan.toFixed(1);
+      document.getElementById("hero-target-rank-lvl").textContent = "目标段位";
+      document.getElementById("hero-target-rank-text").textContent = res.rankInfo.ambitionRank.title;
+
+      document.getElementById("res-prop-bar").innerHTML = res.breakdown
+        .map(
+          (item, idx) => `
+        <div class="prop-seg" style="width:${Math.max(item.amountWan > 0 ? 3 : 0, item.pct)}%;background:${paletteColors[idx]};"></div>
+      `
+        )
+        .join("");
+
+      document.getElementById("res-prop-legend").innerHTML = res.breakdown
+        .map(
+          (item, idx) => `
+        <div class="legend-cell">
+          <div class="legend-left">
+            <span class="dot" style="background:${paletteColors[idx]};"></span>
+            <span>${item.name}</span>
+          </div>
+          <span class="legend-val tabular-nums">${item.amountWan.toFixed(0)}万</span>
+        </div>
+      `
+        )
+        .join("");
+    }
 
     // =========================================
     // 渲染模式 B：现有存款能躺平多少年 + 签名「人生自由刻度尺」
     // =========================================
     const rw = res.runway;
     const rRank = res.rankInfo.runwayRank;
-    document.getElementById("runway-end-badge").textContent = rw.endDateText;
-    document.getElementById("runway-human-verdict").textContent = res.rankInfo.humanRunwayVerdict;
-    document.getElementById("hero-runway-rank-lvl").textContent = rRank.level;
-    document.getElementById("hero-runway-rank-text").textContent = rRank.title;
 
-    if (rw.isPerpetual) {
-      document.getElementById("runway-years-num").textContent = "永久躺平";
-      document.getElementById("runway-years-unit").textContent = "本金永不枯竭";
-      document.getElementById("runway-summary-line").textContent =
-        `现有 ${rw.savingsWan} 万每月产生 ¥${rw.firstMonthInterest.toLocaleString()} 净利息，已完全覆盖你的月开销（¥${rw.monthlyBurn.toLocaleString()}）· 击败全国 ${res.rankInfo.beatRunwayPct}% 同龄人`;
-    } else {
-      document.getElementById("runway-years-num").textContent = rw.investYears.toFixed(1);
+    if (!isCalc) {
+      document.getElementById("runway-end-badge").textContent = "待计算揭晓";
+      document.getElementById("runway-human-verdict").textContent =
+        "填写手头存款与下方开销后点击「开始计算」，测测你能体面躺多久";
+      document.getElementById("hero-runway-rank-lvl").textContent = "Lv.?";
+      document.getElementById("hero-runway-rank-text").textContent = "待揭晓 · 点击计算解锁段位";
+      document.getElementById("runway-years-num").textContent = "? ?";
       document.getElementById("runway-years-unit").textContent = "年";
       document.getElementById("runway-summary-line").textContent =
-        `精确折合 ${rw.yearsText} · 相比不理财干花多撑 ${rw.bonusYears} 年（${rw.bonusDays.toLocaleString()}天）· 躺平实力击败全国 ${res.rankInfo.beatRunwayPct}% 同龄人`;
+        `当前存款 ${rw.savingsWan} 万 · 预计每月总开销 ¥${rw.monthlyBurn.toLocaleString()}，点选下方「开始计算」揭晓天数与全国击败率`;
+      const deltaRunwayEl = document.getElementById("runway-delta-badge");
+      if (deltaRunwayEl) deltaRunwayEl.style.display = "none";
+    } else {
+      document.getElementById("runway-end-badge").textContent = rw.endDateText;
+      document.getElementById("runway-human-verdict").textContent = res.rankInfo.humanRunwayVerdict;
+      document.getElementById("hero-runway-rank-lvl").textContent = rRank.level;
+      document.getElementById("hero-runway-rank-text").textContent = rRank.title;
+
+      if (rw.isPerpetual) {
+        document.getElementById("runway-years-num").textContent = "永久躺平";
+        document.getElementById("runway-years-unit").textContent = "本金永不枯竭";
+        document.getElementById("runway-summary-line").textContent =
+          `现有 ${rw.savingsWan} 万每月产生 ¥${rw.firstMonthInterest.toLocaleString()} 净利息，已完全覆盖你的月开销（¥${rw.monthlyBurn.toLocaleString()}）· 击败全国 ${res.rankInfo.beatRunwayPct}% 同龄人`;
+      } else {
+        document.getElementById("runway-years-num").textContent = rw.investYears.toFixed(1);
+        document.getElementById("runway-years-unit").textContent = "年";
+        document.getElementById("runway-summary-line").textContent =
+          `精确折合 ${rw.yearsText} · 相比不理财干花多撑 ${rw.bonusYears} 年（${rw.bonusDays.toLocaleString()}天）· 躺平实力击败全国 ${res.rankInfo.beatRunwayPct}% 同龄人`;
+      }
     }
 
     // 渲染签名物件「人生自由刻度尺」
@@ -687,10 +1160,14 @@ window.FREEDOM_SHARE_CONFIG = {
     const runwaySpanYears = rw.isPerpetual
       ? res.remainingLifeYears
       : Math.min(res.remainingLifeYears, rw.investYears);
-    const runwayPctRuler = rw.isPerpetual
+    const runwayPctRuler = !isCalc
+      ? 0
+      : rw.isPerpetual
       ? Math.max(0, 100 - pastPctRuler)
       : Math.max(0, Math.min(100 - pastPctRuler, Math.round((runwaySpanYears / res.lifeExpectancy) * 100)));
-    const rulerStatusText = rw.isPerpetual
+    const rulerStatusText = !isCalc
+      ? "待计算揭晓可躺平跨度"
+      : rw.isPerpetual
       ? `利息全覆盖 · 直通 ${res.lifeExpectancy} 岁+`
       : rw.isLifeCovered
       ? `100% 覆盖余生至 ${res.lifeExpectancy} 岁`
@@ -703,8 +1180,8 @@ window.FREEDOM_SHARE_CONFIG = {
       </div>
       <div class="ruler-track-wrap">
         <div class="ruler-seg-past" style="width:${pastPctRuler}%;" title="已走过 ${res.currentAge} 年"></div>
-        <div class="ruler-seg-runway ${rw.isPerpetual || rw.isLifeCovered ? "full-cover" : ""}" style="width:${runwayPctRuler}%;" title="可躺平时间段">
-          ${rw.savingsWan > 0 && !rw.isPerpetual && !rw.isLifeCovered ? `<span class="ruler-end-pin" title="存款耗尽岁数"></span>` : ""}
+        <div class="ruler-seg-runway ${isCalc && (rw.isPerpetual || rw.isLifeCovered) ? "full-cover" : ""}" style="width:${runwayPctRuler}%;" title="可躺平时间段">
+          ${isCalc && rw.savingsWan > 0 && !rw.isPerpetual && !rw.isLifeCovered ? `<span class="ruler-end-pin" title="存款耗尽岁数"></span>` : ""}
         </div>
       </div>
       <div class="ruler-ticks" aria-hidden="true"></div>
@@ -712,7 +1189,7 @@ window.FREEDOM_SHARE_CONFIG = {
         <span>0 岁起点</span>
         <span>当前 <strong>${res.currentAge} 岁</strong></span>
         <span style="color:var(--accent-vermilion);font-weight:700;">
-          可躺至 ${rw.isPerpetual ? `${res.lifeExpectancy} 岁+` : `${rw.layFlatUntilAge} 岁`}
+          ${isCalc ? `可躺至 ${rw.isPerpetual ? `${res.lifeExpectancy} 岁+` : `${rw.layFlatUntilAge} 岁`}` : "计算后标出终点"}
         </span>
         <span>预期 ${res.lifeExpectancy} 岁</span>
       </div>
@@ -725,15 +1202,15 @@ window.FREEDOM_SHARE_CONFIG = {
       </div>
       <div class="legend-cell">
         <span class="legend-left">首月理财补贴</span>
-        <span class="legend-val tabular-nums">+¥${rw.firstMonthInterest.toLocaleString()}</span>
+        <span class="legend-val tabular-nums">${isCalc ? `+¥${rw.firstMonthInterest.toLocaleString()}` : "待计算"}</span>
       </div>
       <div class="legend-cell">
         <span class="legend-left">可躺到几岁</span>
-        <span class="legend-val tabular-nums">${rw.isPerpetual ? `${res.lifeExpectancy}岁+` : `${rw.layFlatUntilAge} 岁`}</span>
+        <span class="legend-val tabular-nums">${!isCalc ? "待计算" : rw.isPerpetual ? `${res.lifeExpectancy}岁+` : `${rw.layFlatUntilAge} 岁`}</span>
       </div>
       <div class="legend-cell">
         <span class="legend-left">不理财硬花</span>
-        <span class="legend-val tabular-nums">${rw.rawYears} 年</span>
+        <span class="legend-val tabular-nums">${isCalc ? `${rw.rawYears} 年` : "待计算"}</span>
       </div>
     `;
 
@@ -743,25 +1220,30 @@ window.FREEDOM_SHARE_CONFIG = {
         return `
         <button type="button" class="grid-tile-btn ${isCurrent ? "active" : ""}" data-jump-group="${item.groupId}" data-jump-city="${item.cityId}">
           <span class="tile-title">${item.name}</span>
-          <span class="tile-sub tabular-nums">${item.label}</span>
+          <span class="tile-sub tabular-nums">${isCalc ? item.label : "点计算后对比"}</span>
         </button>
       `;
       })
       .join("");
 
     // =========================================
-    // 更新下方 01~05 账本小计与时间轴
+    // 更新下方 01~05 账本小计与时间轴（未计算时显示「待计算」）
     // =========================================
     const [bDaily, bHousing, bChild, bMed] = res.breakdown;
     const dailyPerDay = Math.round(state.monthlyExpense / 30);
-    document.getElementById("hint-daily").textContent = `日均 ¥${dailyPerDay.toLocaleString()}（含物业水电与日常餐饮）`;
-    document.getElementById("subtotal-daily").textContent = `本金 ${bDaily.amountWan.toFixed(0)}万`;
+    document.getElementById("hint-daily").textContent =
+      `${res.householdScope} · 日均 ¥${dailyPerDay.toLocaleString()}（含餐饮物业水电）`;
+    document.getElementById("subtotal-daily").textContent = isCalc
+      ? `本金 ${bDaily.amountWan.toFixed(0)}万`
+      : "待计算";
 
     if (state.housingMode === "own_paid") {
-      document.getElementById("hint-housing").textContent = "已有无贷住房（日常物业水电已算在第 01 项）";
+      document.getElementById("hint-housing").textContent = "已有无贷住房（物业水电已算在第 01 项）";
     } else if (state.housingMode === "buy") {
       document.getElementById("hint-housing").textContent = "一次性购房或还清房贷预算";
-      document.getElementById("subtotal-housing-buy").textContent = `计入本金 ${bHousing.amountWan.toFixed(0)}万`;
+      document.getElementById("subtotal-housing-buy").textContent = isCalc
+        ? `计入本金 ${bHousing.amountWan.toFixed(0)}万`
+        : "待计算";
     } else {
       const mUsed = res.rentMonthsUsed;
       document.getElementById("hint-housing").textContent =
@@ -770,34 +1252,50 @@ window.FREEDOM_SHARE_CONFIG = {
           : `从 ${res.currentAge} 岁租到 ${res.lifeExpectancy} 岁（共 ${res.remainingLifeYears} 年 / ${res.remainingLifeMonths} 个月）`;
       document.getElementById("rent-formula-label").textContent =
         state.rentCalcMode === "invest"
-          ? `边理财边付租折算：月租 ¥${Number(state.monthlyRent).toLocaleString()} × ${mUsed}个月 = ${bHousing.amountWan.toFixed(1)}万`
-          : `从 ${res.currentAge} 岁住到 ${res.lifeExpectancy} 岁（共 ${res.remainingLifeYears} 年 / ${res.remainingLifeMonths} 个月）：月租 × ${res.remainingLifeMonths}个月`;
-      document.getElementById("subtotal-housing-rent").textContent = `${mUsed}个月共 ${bHousing.amountWan.toFixed(1)}万`;
+          ? `边理财边付租折算：月租 ¥${Number(state.monthlyRent).toLocaleString()} × ${mUsed}个月`
+          : `从 ${res.currentAge} 岁住到 ${res.lifeExpectancy} 岁（共 ${res.remainingLifeYears} 年 / ${res.remainingLifeMonths} 个月）`;
+      document.getElementById("subtotal-housing-rent").textContent = isCalc
+        ? `${mUsed}个月共 ${bHousing.amountWan.toFixed(1)}万`
+        : "待计算";
     }
 
     if (state.childCount === 0) {
       document.getElementById("hint-child").textContent = "无子女支出（+0万）";
     } else {
-      const stageTxt = state.childEduStage === "age18" ? "至18岁成人" : "至22岁大学毕业";
-      const marTxt =
-        state.childMarriageWan > 0 ? ` + 成家支持 ${state.childMarriageWan}万/孩` : "（未加婚嫁买房项）";
-      document.getElementById("hint-child").textContent =
-        `共 ${state.childCount} 个孩子：教育(${stageTxt}) ${state.childCostWan}万/孩${marTxt}，合计 ${bChild.amountWan.toFixed(0)}万`;
-      document.getElementById("subtotal-child").textContent = `教育 ${state.childCostWan}万/孩`;
-      document.getElementById("subtotal-child-marriage").textContent =
-        state.childMarriageWan > 0 ? `成家 +${state.childMarriageWan}万/孩` : "当前 +0万/孩";
+      const stageTxt = state.childEduStage === "age18" ? "至18岁" : "至22岁毕业";
+      const marTxt = state.childMarriageWan > 0 ? ` + 成家 ${state.childMarriageWan}万/孩` : "";
+      document.getElementById("hint-child").textContent = isCalc
+        ? `共 ${state.childCount} 孩(${stageTxt}) ${state.childCostWan}万/孩${marTxt}，共 ${bChild.amountWan.toFixed(0)}万`
+        : `共 ${state.childCount} 孩(${stageTxt}) ${state.childCostWan}万/孩${marTxt}`;
+      document.getElementById("subtotal-child").textContent = isCalc
+        ? `教育 ${state.childCostWan}万/孩`
+        : "待计算";
+      document.getElementById("subtotal-child-marriage").textContent = isCalc
+        ? state.childMarriageWan > 0
+          ? `成家 +${state.childMarriageWan}万/孩`
+          : "当前 +0万/孩"
+        : "待计算";
     }
 
-    document.getElementById("subtotal-medical").textContent =
-      bMed.amountWan > 0 ? `备用 ${bMed.amountWan.toFixed(0)}万` : "未单列";
+    document.getElementById("subtotal-medical").textContent = isCalc
+      ? bMed.amountWan > 0
+        ? `备用 ${bMed.amountWan.toFixed(0)}万`
+        : "未单列"
+      : "待计算";
 
     document.getElementById("subtotal-lifespan").textContent =
       `现年 ${res.currentAge} 岁 → 预期 ${res.lifeExpectancy} 岁（余生 ${res.remainingLifeYears} 年）`;
 
     const gapPct = Math.max(0, 100 - pastPctRuler - runwayPctRuler);
-    const dwzCalloutHtml =
-      state.formulaMode !== "die_with_zero" && res.savedByDwzWan >= 5
-        ? `
+    const dwzCalloutHtml = !isCalc
+      ? `
+      <div class="dwz-Banner">
+        <div style="font-size:12.5px;color:var(--ink-secondary);">
+          点击下方「开始计算并揭晓结果」后，将自动比对<strong>本金永续</strong>与<strong>${res.lifeExpectancy} 岁花光本金</strong>两种算法的资金差额。
+        </div>
+      </div>`
+      : state.formulaMode !== "die_with_zero" && res.savedByDwzWan >= 5
+      ? `
       <div class="dwz-Banner">
         <div style="font-size:12.5px;color:var(--ink-primary);">
           <strong>寿命精算提示：</strong>如果不要求“本金永流传”，而是设定在 <strong>${res.lifeExpectancy} 岁时刚好把钱花光</strong>，你的自由目标可从 <strong>${res.totalWan.toFixed(1)} 万</strong> 降至 <strong>${res.dwzTotalWan.toFixed(1)} 万</strong>（少奋斗 <strong>¥${res.savedByDwzWan.toFixed(1)} 万</strong>）。
@@ -807,7 +1305,7 @@ window.FREEDOM_SHARE_CONFIG = {
         </button>
       </div>
     `
-        : `
+      : `
       <div class="dwz-Banner">
         <div style="font-size:12.5px;color:var(--ink-primary);">
           当前已开启 <strong>「活到 ${res.lifeExpectancy} 岁本金刚好花光」</strong> 模式（日常乘数 ${res.dwzMult} 倍），相比 480 倍永续模式已省下 <strong>¥${res.savedByDwzWan.toFixed(1)} 万元</strong>。
@@ -819,7 +1317,7 @@ window.FREEDOM_SHARE_CONFIG = {
       <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-secondary);flex-wrap:wrap;gap:6px;">
         <span>0岁 — 已走过 <strong>${res.currentAge} 年</strong></span>
         <span style="color:var(--ink-primary);font-weight:700;">
-          现有 ${rw.savingsWan} 万存款可躺平 <strong>${rw.isPerpetual ? `${res.remainingLifeYears} 年+（直达${res.lifeExpectancy}岁）` : `${rw.investYears} 年（躺到 ${rw.layFlatUntilAge} 岁）`}</strong>
+          ${isCalc ? `现有 ${rw.savingsWan} 万存款可躺平 <strong>${rw.isPerpetual ? `${res.remainingLifeYears} 年+（直达${res.lifeExpectancy}岁）` : `${rw.investYears} 年（躺到 ${rw.layFlatUntilAge} 岁）`}</strong>` : `当前设定：存款 ${rw.savingsWan} 万（计算后标出可躺岁数）`}
         </span>
         <span>预期终点 <strong>${res.lifeExpectancy} 岁（余生 ${res.remainingLifeYears} 年）</strong></span>
       </div>
@@ -831,6 +1329,8 @@ window.FREEDOM_SHARE_CONFIG = {
       ${dwzCalloutHtml}
     `;
 
+    renderFeedbackPanel(res);
+    updateStickyAndCtaBar(res);
     renderAllCitiesRunwayGrid(res);
     renderRankLadder(res.rankInfo.runwayRank);
     renderLevers(res.levers);
@@ -1037,7 +1537,7 @@ window.FREEDOM_SHARE_CONFIG = {
       <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn-pill dark" id="btn-modal-download-csv">
-            下载全球 86 城完整统计数据报表 (CSV/Excel)
+            下载全球 112 城完整统计数据报表 (CSV/Excel)
           </button>
           <a href="${city.officialUrl || "https://www.stats.gov.cn/sj/zxfb/"}" target="_blank" rel="noopener noreferrer" class="btn-pill">
             前往统计机构官网查证
@@ -1048,6 +1548,7 @@ window.FREEDOM_SHARE_CONFIG = {
     `;
 
     modal.classList.add("open");
+    if (lastResult) updateStickyAndCtaBar(lastResult);
   }
 
   function exportAllCitiesCSV() {
@@ -1109,7 +1610,7 @@ window.FREEDOM_SHARE_CONFIG = {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "自由标价器_全球86城2025-2026统计公报核验表.csv";
+    link.download = "自由标价器_全球112城2025-2026统计公报核验表.csv";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1192,6 +1693,7 @@ window.FREEDOM_SHARE_CONFIG = {
     }
 
     modal.classList.add("open");
+    if (lastResult) updateStickyAndCtaBar(lastResult);
   }
 
   // 生成标准 ISO/IEC 18004 真二维码 SVG 矩阵（含 Quiet Zone 白边，手机相机与微信可真实扫描）
@@ -1295,7 +1797,7 @@ window.FREEDOM_SHARE_CONFIG = {
       <div class="poster-referral-footer">
         <div class="poster-ref-text">
           <span class="poster-ref-title">搜「自由标价器」或扫码测测你能躺平多少年</span>
-          <span class="poster-ref-sub">财富自由需要多少钱 · 全球 86 城与个人躺平计算器</span>
+          <span class="poster-ref-sub">财富自由需要多少钱 · 全球 112 城与个人躺平计算器</span>
         </div>
         <div class="poster-qr-box" title="扫码直达自由标价器">
           ${qrSvg}
@@ -1419,8 +1921,13 @@ window.FREEDOM_SHARE_CONFIG = {
 
   function openPassModal() {
     if (!lastResult) return;
+    if (!state.isCalculated) {
+      runCalculateAnimation();
+      return;
+    }
     renderPosterModalContent();
     document.getElementById("modal-receipt").classList.add("open");
+    updateStickyAndCtaBar(lastResult);
   }
 
   // Canvas 通用工具：自动换行拆分
@@ -1462,7 +1969,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
     ctx.fillStyle = subColor;
     ctx.font = "500 19px 'Noto Sans SC', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    ctx.fillText("财富自由需要多少钱 · 全球 86 城与个人躺平计算器", xStart, yStart + 88);
+    ctx.fillText("财富自由需要多少钱 · 全球 112 城与个人躺平计算器", xStart, yStart + 88);
 
     // 标准 QR Code 绘制（加大尺寸与白边 Quiet Zone，扫码容错更高）
     const qrBox = 120;
@@ -1873,10 +2380,11 @@ window.FREEDOM_SHARE_CONFIG = {
     showToast("高清海报图已开始下载");
   }
 
-  function applyCityConfig(groupId, cityId) {
+  function applyCityConfig(groupId, cityId, customCityName = "") {
     const { group, city } = CALC.findCity(groupId, cityId);
     state.groupId = group.id;
     state.cityId = city.id;
+    state.customCityName = customCityName ? customCityName.trim() : "";
     state.isCitySkipped = false;
     state.activePersona = "";
     state.monthlyExpense = city.monthlyExpense;
@@ -1946,18 +2454,123 @@ window.FREEDOM_SHARE_CONFIG = {
         document.getElementById("pane-calc").classList.toggle("active", tab === "calc");
         document.getElementById("pane-optimize").classList.toggle("active", tab === "optimize");
         document.getElementById("pane-reports").classList.toggle("active", tab === "reports");
+        if (lastResult) updateStickyAndCtaBar(lastResult);
       });
     });
 
     document.getElementById("btn-open-glossary").addEventListener("click", () => {
       openExplainModal(null);
+      if (lastResult) updateStickyAndCtaBar(lastResult);
+    });
+
+    document.getElementById("btn-inline-glossary").addEventListener("click", () => {
+      openExplainModal(null);
+      if (lastResult) updateStickyAndCtaBar(lastResult);
     });
 
     document.getElementById("btn-reset-state").addEventListener("click", resetStateToDefault);
+    document.getElementById("btn-dock-reset").addEventListener("click", resetStateToDefault);
+
+    document.getElementById("btn-calc-reveal").addEventListener("click", () => {
+      runCalculateAnimation({ fromTargetWan: 0, fromRunwayYears: 0 });
+    });
+
+    document.getElementById("btn-dock-primary").addEventListener("click", () => {
+      if (!state.isCalculated) {
+        runCalculateAnimation({ fromTargetWan: 0, fromRunwayYears: 0 });
+      } else {
+        openPassModal();
+      }
+    });
+
+    // 结果后置反馈区：觉得多了 / 觉得少了 / 数字很准 / 撤销 / 去对比 112 城
+    document.getElementById("btn-fb-too-high").addEventListener("click", () => {
+      feedbackMode = feedbackMode === "cut" ? "" : "cut";
+      if (lastResult) renderFeedbackPanel(lastResult);
+    });
+
+    document.getElementById("btn-fb-too-low").addEventListener("click", () => {
+      feedbackMode = feedbackMode === "upgrade" ? "" : "upgrade";
+      if (lastResult) renderFeedbackPanel(lastResult);
+    });
+
+    document.getElementById("btn-fb-happy").addEventListener("click", openPassModal);
+
+    document.getElementById("btn-undo-tune").addEventListener("click", () => {
+      if (!prevStateSnapshot) return;
+      const curWan = lastResult ? lastResult.totalWan : 0;
+      const curYears = lastResult ? lastResult.runway.investYears : 0;
+      state = prevStateSnapshot;
+      prevStateSnapshot = null;
+      syncInputsFromState();
+      runCalculateAnimation({ fromTargetWan: curWan, fromRunwayYears: curYears, noScroll: true });
+      showToast("已撤销上一步微调");
+    });
+
+    document.getElementById("btn-jump-city-compare").addEventListener("click", () => {
+      document.querySelectorAll(".nav-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === "optimize");
+      });
+      document.getElementById("pane-calc").classList.remove("active");
+      document.getElementById("pane-optimize").classList.add("active");
+      document.getElementById("pane-reports").classList.remove("active");
+      if (lastResult) updateStickyAndCtaBar(lastResult);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    // 00. 城市即时搜索与未收录小城代入
+    const citySearchInput = document.getElementById("city-search-input");
+    const citySearchRes = document.getElementById("city-search-results");
+    citySearchInput.addEventListener("input", (e) => {
+      renderCitySearchResults(e.target.value);
+    });
+    citySearchInput.addEventListener("focus", (e) => {
+      if (e.target.value.trim()) renderCitySearchResults(e.target.value);
+    });
+    document.getElementById("btn-clear-city-search").addEventListener("click", () => {
+      citySearchInput.value = "";
+      renderCitySearchResults("");
+    });
+    citySearchRes.addEventListener("click", (e) => {
+      const btn = e.target.closest(".city-search-item");
+      if (!btn) return;
+      const gId = btn.dataset.searchGroup;
+      const cId = btn.dataset.searchCity;
+      const customName = btn.dataset.customCity || "";
+      applyCityConfig(gId, cId, customName);
+      citySearchInput.value = customName ? customName : CALC.findCity(gId, cId).city.name;
+      citySearchRes.style.display = "none";
+      showToast(
+        customName
+          ? `已按「${customName}」套用同能级参考基准`
+          : `已切换为「${CALC.findCity(gId, cId).city.name}」参考基准`
+      );
+    });
+
+    // 01. 几人生活口径切换
+    document.getElementById("household-mode-group").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-opt");
+      if (!btn) return;
+      state.householdType = btn.dataset.hhtype === "couple" ? "couple" : "solo";
+      state.activePersona = "";
+      syncInputsFromState();
+      updateAll();
+    });
+
+    // 03. 子女婚嫁支持折叠面板
+    document.getElementById("btn-toggle-marriage-box").addEventListener("click", () => {
+      const isCurrentlyOpen =
+        document.getElementById("marriage-ext-body")?.style.display !== "none";
+      state.marriagePanelOpen = !isCurrentlyOpen;
+      syncInputsFromState();
+      saveStateToStorage();
+    });
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         document.querySelectorAll(".modal-overlay.open").forEach((m) => m.classList.remove("open"));
+        if (citySearchRes) citySearchRes.style.display = "none";
+        if (lastResult) updateStickyAndCtaBar(lastResult);
       }
     });
 
@@ -2011,6 +2624,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
     document.getElementById("btn-skip-city").addEventListener("click", () => {
       state.isCitySkipped = !state.isCitySkipped;
+      if (state.isCitySkipped) state.customCityName = "";
       syncInputsFromState();
       updateAll();
     });
@@ -2051,6 +2665,10 @@ window.FREEDOM_SHARE_CONFIG = {
     });
 
     document.body.addEventListener("click", (e) => {
+      if (!e.target.closest(".city-search-wrap") && citySearchRes) {
+        citySearchRes.style.display = "none";
+      }
+
       const qBtn = e.target.closest(".q-btn");
       if (qBtn) {
         e.stopPropagation();
@@ -2101,6 +2719,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
       if (e.target.id === "btn-got-it" || e.target.id === "btn-close-explain" || e.target.id === "modal-explain") {
         document.getElementById("modal-explain").classList.remove("open");
+        if (lastResult) updateStickyAndCtaBar(lastResult);
         return;
       }
 
@@ -2110,24 +2729,28 @@ window.FREEDOM_SHARE_CONFIG = {
         e.target.id === "modal-doc-viewer"
       ) {
         document.getElementById("modal-doc-viewer").classList.remove("open");
+        if (lastResult) updateStickyAndCtaBar(lastResult);
         return;
       }
 
       if (e.target.id === "btn-close-receipt" || e.target.id === "modal-receipt") {
         document.getElementById("modal-receipt").classList.remove("open");
+        if (lastResult) updateStickyAndCtaBar(lastResult);
+        return;
+      }
+
+      const fbApplyBtn = e.target.closest("[data-fb-apply], [data-fb-idx]");
+      if (fbApplyBtn) {
+        const kind = fbApplyBtn.dataset.fbKind || "cut";
+        const idx = Number(fbApplyBtn.dataset.fbIdx);
+        applyQuickTune(kind, idx);
         return;
       }
 
       const leverBtn = e.target.closest("[data-lever-idx]");
       if (leverBtn && lastResult) {
         const idx = Number(leverBtn.dataset.leverIdx);
-        const lever = lastResult.levers[idx];
-        if (lever && lever.actionPayload) {
-          state.activePersona = "";
-          Object.assign(state, lever.actionPayload);
-          syncInputsFromState();
-          updateAll();
-        }
+        applyQuickTune("cut", idx);
       }
     });
 
@@ -2136,12 +2759,16 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!chip) return;
       const persona = DATA.personas.find((p) => p.id === chip.dataset.persona);
       if (persona) {
+        const prevWan = state.isCalculated && lastResult ? lastResult.totalWan : 0;
+        const prevYears = state.isCalculated && lastResult ? lastResult.runway.investYears : 0;
         state.activePersona = persona.id;
+        state.customCityName = "";
         state.isCitySkipped = false;
         state.childMarriageWan = 0;
+        state.marriagePanelOpen = false;
         Object.assign(state, persona.config);
         syncInputsFromState();
-        updateAll();
+        runCalculateAnimation({ fromTargetWan: prevWan, fromRunwayYears: prevYears, noScroll: true });
       }
     });
 

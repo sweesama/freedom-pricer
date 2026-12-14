@@ -201,10 +201,13 @@ window.FreedomCalculator = {
     const biggestBeast = sorted[0];
 
     const { group, city } = this.findCity(state.groupId, state.cityId);
-    const displayCityName = state.isCitySkipped ? "自定义方案" : city.name;
+    const customName = state.customCityName && state.customCityName.trim();
+    const displayCityName = customName ? customName : (state.isCitySkipped ? "自定义方案" : city.name);
+    const householdScope = state.householdType === "couple" ? "2人/家庭合算" : "1人标准";
 
     const summaryParts = [
-      state.isCitySkipped ? "自由设定" : `参考坐标：${displayCityName}`,
+      state.isCitySkipped && !customName ? "自由设定" : `参考坐标：${displayCityName}`,
+      householdScope,
       `${currentAge}岁→${lifeExpectancy}岁（余生${remainingLifeYears}年）`,
       `月花 ¥${monthlyExpense.toLocaleString()}`,
       housingSummary,
@@ -216,7 +219,7 @@ window.FreedomCalculator = {
     ];
 
     const runway = this.computeRunway(state, multInfo.realReturnPct, displayCityName);
-    const levers = this.buildCostCuttingLevers(state, {
+    const leverCtx = {
       M_ult,
       totalWan,
       city,
@@ -225,7 +228,9 @@ window.FreedomCalculator = {
       savedByDwzWan,
       lifeExpectancy,
       remainingLifeMonths
-    });
+    };
+    const levers = this.buildCostCuttingLevers(state, leverCtx);
+    const upgradeLevers = this.buildUpgradeLevers(state, leverCtx);
     const rankInfo = this.evaluateRanksAndRoasts(state, {
       totalWan,
       dwzTotalWan,
@@ -256,9 +261,11 @@ window.FreedomCalculator = {
       group,
       city,
       displayCityName,
+      householdScope,
       oneLineSummary: summaryParts.join(" · "),
       runway,
       levers,
+      upgradeLevers,
       rankInfo
     };
   },
@@ -677,6 +684,102 @@ window.FreedomCalculator = {
       });
     }
 
+    // 杠杆 5：砍掉子女婚嫁/买房/彩礼/嫁妆储备
+    if ((Number(state.childCount) || 0) > 0 && (Number(state.childMarriageWan) || 0) > 0) {
+      const savedMarriage = (Number(state.childCount) || 0) * (Number(state.childMarriageWan) || 0);
+      levers.push({
+        id: "trim_marriage",
+        title: `取消额外子女买房/彩礼/嫁妆补贴（回归独立成家）`,
+        desc: `按子女毕业后靠自己攒首付估算，直接免除每位孩子 ${state.childMarriageWan} 万成家支出`,
+        savedWan: savedMarriage,
+        actionPayload: { childMarriageWan: 0 }
+      });
+    }
+
+    // 杠杆 6：子女教育切回普通公立均值（45万/孩）
+    if ((Number(state.childCount) || 0) > 0 && (Number(state.childCostWan) || 0) > 55) {
+      const savedEdu = (Number(state.childCount) || 0) * ((Number(state.childCostWan) || 0) - 45);
+      levers.push({
+        id: "trim_child_edu",
+        title: `子女教育切回基础公立路线（45万/孩）`,
+        desc: `减少高价兴趣班或国际路线开销，保持扎实公立教育保障`,
+        savedWan: savedEdu,
+        actionPayload: { childCostWan: 45 }
+      });
+    }
+
+    // 杠杆 7：医疗养老精简至基础兜底 30 万
+    if ((Number(state.medicalReserveWan) || 0) > 40) {
+      const savedMed = (Number(state.medicalReserveWan) || 0) - 30;
+      levers.push({
+        id: "trim_medical",
+        title: `医疗备用金调回 30 万（百万医疗险 + 基础兜底）`,
+        desc: `依靠医保 + 百万医疗险兜底大病，不再单独压过多现金备用金`,
+        savedWan: savedMed,
+        actionPayload: { medicalReserveWan: 30 }
+      });
+    }
+
     return levers.sort((a, b) => b.savedWan - a.savedWan);
+  },
+
+  /**
+   * 觉得结果算少了？一键提升生活品质与抗风险冗余
+   */
+  buildUpgradeLevers(state, ctx) {
+    const upgrades = [];
+    const { M_ult, savedByDwzWan } = ctx;
+
+    // 升级 1：加码旅行与兴趣享乐预算（+¥2,000/月）
+    const leisureAddWan = (2000 * M_ult) / 10000;
+    upgrades.push({
+      id: "add_leisure_budget",
+      title: `每月多留 ¥2,000 旅行/爱好自由金（升至 ¥${((Number(state.monthlyExpense) || 0) + 2000).toLocaleString()}/月）`,
+      desc: `给退休后的每年两趟长途旅行、咖啡社交与爱好升级留足体面余地`,
+      addedWan: leisureAddWan,
+      actionPayload: { monthlyExpense: (Number(state.monthlyExpense) || 0) + 2000 }
+    });
+
+    // 升级 2：切换回「480倍 · 本金永续」留住本金
+    if (state.formulaMode !== "xiaolin_480") {
+      const perpDaily = ((Number(state.monthlyExpense) || 0) * 480) / 10000;
+      const currDaily = ((Number(state.monthlyExpense) || 0) * M_ult) / 10000;
+      const diff = Math.max(0, perpDaily - currDaily);
+      upgrades.push({
+        id: "switch_perpetual",
+        title: `改用「480倍 · 本金永续」标准（只花利息不动本金）`,
+        desc: `不再担心活太久把钱花完，还能给下一代或公益留下完整本金`,
+        addedWan: Math.max(diff, savedByDwzWan || 0),
+        actionPayload: { formulaMode: "xiaolin_480" }
+      });
+    }
+
+    // 升级 3：加厚抗衰与重症特药医疗金
+    const medStep = (Number(state.medicalReserveWan) || 0) >= 100 ? 100 : 50;
+    upgrades.push({
+      id: "boost_medical",
+      title: `医疗与长寿备用金加厚 +${medStep} 万（升至 ${(Number(state.medicalReserveWan) || 0) + medStep}万）`,
+      desc: `把三甲特需病房、进口自费靶向药与晚年专业护工预算一步备足`,
+      addedWan: medStep,
+      actionPayload: { medicalReserveWan: (Number(state.medicalReserveWan) || 0) + medStep }
+    });
+
+    // 升级 4：改善住房/独立置业预算
+    if (state.housingMode !== "buy" || (Number(state.housePriceWan) || 0) < 300) {
+      const nextPrice = state.housingMode === "buy" ? (Number(state.housePriceWan) || 0) + 100 : 200;
+      const addedHouse = state.housingMode === "buy" ? 100 : nextPrice;
+      upgrades.push({
+        id: "upgrade_housing",
+        title:
+          state.housingMode === "buy"
+            ? `购房改善预算加码 +100 万（升至 ${nextPrice}万）`
+            : `增加 200 万独立舒居置业预算（从租房/原有转买改善房）`,
+        desc: `换到地段更好、采光更通透的大两居或洋房，住得更踏实`,
+        addedWan: addedHouse,
+        actionPayload: { housingMode: "buy", housePriceWan: nextPrice }
+      });
+    }
+
+    return upgrades;
   }
 };
