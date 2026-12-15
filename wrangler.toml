@@ -1,3 +1,7 @@
 name = "freedom-pricer"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-11-23"
+
+[[kv_namespaces]]
+binding = "STATS_KV"
+id = "8817963ce9e04dd2be70a7416f0fafba"

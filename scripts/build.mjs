@@ -12,7 +12,8 @@ const PUBLIC_FILES = [
   "_headers",
   "robots.txt",
   "sitemap.xml",
-  "manifest.webmanifest"
+  "manifest.webmanifest",
+  "sw.js"
 ];
 
 const PUBLIC_DIRS = ["css", "js", "assets", "data"];

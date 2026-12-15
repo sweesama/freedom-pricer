@@ -147,6 +147,11 @@ window.FREEDOM_SHARE_CONFIG = {
   let isMotionInitialized = false;
   let lastRevealedTargetWan = 0;
   let lastRevealedRunwayYears = 0;
+  let communityStats = null;
+  let lastTrackedCalcSig = "";
+
+  const CANVAS_SERIF = "'Noto Serif SC', 'Songti SC', 'STSong', 'Source Han Serif SC', 'SimSun', Georgia, serif";
+  const CANVAS_SANS = "'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif";
 
   function updateCaretLabel(caretEl, text, isOpen) {
     if (!caretEl) return;
@@ -316,7 +321,126 @@ window.FREEDOM_SHARE_CONFIG = {
       reportsEl.textContent = `基准版本：${meta.yearLabel}（最近更新 ${meta.lastUpdated}）· 支持每年自动同步世界银行 CPI`;
     }
     if (footerEl) {
-      footerEl.textContent = `自由标价器 · 参考数据源自国家统计局及各地 ${meta.yearLabel} 统计公报与世界银行 CPI（${meta.lastUpdated}）`;
+      const countTxt =
+        communityStats && Number(communityStats.totalCalcs) > 0
+          ? ` · 已累计 ${Number(communityStats.totalCalcs).toLocaleString()} 次匿名测算`
+          : "";
+      footerEl.textContent = `自由标价器 · 参考数据源自国家统计局及各地 ${meta.yearLabel} 统计公报与世界银行 CPI（${meta.lastUpdated}）${countTxt}`;
+    }
+  }
+
+  function computeEmpiricalPercentile(value, hist, bounds, isTopBucket = false) {
+    if (!Array.isArray(hist) || !Array.isArray(bounds) || hist.length === 0) return null;
+    const total = hist.reduce((s, n) => s + (Number(n) || 0), 0);
+    if (total <= 0) return null;
+    if (isTopBucket) {
+      return Number(Math.min(99.6, Math.max(50, ((total - (Number(hist[hist.length - 1]) || 0) * 0.5) / total) * 100)).toFixed(1));
+    }
+    let idx = 0;
+    const maxNumericIdx = Math.min(bounds.length - 1, hist.length - 1);
+    for (let i = 0; i <= maxNumericIdx; i++) {
+      idx = i;
+      if (value <= bounds[i]) break;
+    }
+    let below = 0;
+    for (let i = 0; i < idx; i++) {
+      below += Number(hist[i]) || 0;
+    }
+    const bucketCount = Number(hist[idx]) || 0;
+    const prevBound = idx === 0 ? 0 : bounds[idx - 1];
+    const currBound = bounds[idx];
+    const frac = currBound > prevBound ? Math.max(0, Math.min(1, (value - prevBound) / (currBound - prevBound))) : 0.5;
+    const pct = ((below + bucketCount * frac) / total) * 100;
+    return Number(Math.min(99.5, Math.max(4.5, pct)).toFixed(1));
+  }
+
+  function applyCommunityPercentile(res) {
+    if (!res || !res.rankInfo || !communityStats || Number(communityStats.totalCalcs) < 50) return;
+    const n = Number(communityStats.totalCalcs);
+    const weight = Math.min(1, (n - 50) / 150);
+
+    const empRunway = computeEmpiricalPercentile(
+      res.runway.investYears,
+      communityStats.runwayHist,
+      communityStats.runwayBounds,
+      Boolean(res.runway.isPerpetual)
+    );
+    if (empRunway !== null) {
+      res.rankInfo.beatRunwayPct = Number(
+        (res.rankInfo.beatRunwayPct * (1 - weight) + empRunway * weight).toFixed(1)
+      );
+    }
+
+    const empTarget = computeEmpiricalPercentile(
+      res.totalWan,
+      communityStats.targetHist,
+      communityStats.targetBounds,
+      false
+    );
+    if (empTarget !== null) {
+      res.rankInfo.beatAmbitionPct = Number(
+        (res.rankInfo.beatAmbitionPct * (1 - weight) + empTarget * weight).toFixed(1)
+      );
+    }
+    res.rankInfo.liveSampleCount = n;
+  }
+
+  async function loadCommunityStats() {
+    try {
+      if (typeof fetch !== "function" || (window.location.protocol !== "http:" && window.location.protocol !== "https:")) {
+        return;
+      }
+      const resp = await fetch("/api/stats", { cache: "no-cache" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (!data || typeof data.totalCalcs !== "number") return;
+      communityStats = data;
+      refreshDataFreshnessLabels();
+      if (state.isCalculated) {
+        updateAll({ suppressHeroNumberSync: true });
+      }
+    } catch (_) {
+      // ignore offline/network errors cleanly
+    }
+  }
+
+  function trackTelemetryEvent(type, extra = {}) {
+    try {
+      if (typeof fetch !== "function" || (window.location.protocol !== "http:" && window.location.protocol !== "https:")) {
+        return;
+      }
+      fetch("/api/stats", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, ...extra }),
+        keepalive: true
+      })
+        .then((r) => (r && r.ok ? r.json() : null))
+        .then((json) => {
+          if (json && json.summary && typeof json.summary.totalCalcs === "number") {
+            communityStats = json.summary;
+            refreshDataFreshnessLabels();
+          }
+        })
+        .catch(() => {});
+    } catch (_) {
+      // never interrupt user flow
+    }
+  }
+
+  function registerServiceWorkerSafe() {
+    try {
+      if (
+        typeof navigator !== "undefined" &&
+        "serviceWorker" in navigator &&
+        (window.location.protocol === "https:" || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+      ) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("sw.js").catch(() => {});
+        });
+      }
+    } catch (_) {
+      // ignore
     }
   }
 
@@ -401,6 +525,8 @@ window.FREEDOM_SHARE_CONFIG = {
     }
     isMotionInitialized = true;
     loadRemoteBenchmarks();
+    loadCommunityStats();
+    registerServiceWorkerSafe();
     if (loadedFromShare) {
       lastRevealedTargetWan = lastResult ? lastResult.totalWan : 0;
       lastRevealedRunwayYears = lastResult ? lastResult.runway.investYears : 0;
@@ -1065,6 +1191,22 @@ window.FREEDOM_SHARE_CONFIG = {
     const res = lastResult;
     if (!res) return;
 
+    const calcSig = [
+      state.cityId,
+      Math.round(res.totalWan),
+      Number(res.runway.investYears.toFixed(1)),
+      res.runway.isPerpetual ? 1 : 0
+    ].join("|");
+    if (calcSig !== lastTrackedCalcSig) {
+      lastTrackedCalcSig = calcSig;
+      trackTelemetryEvent("calc", {
+        cityId: state.cityId,
+        targetWan: Math.round(res.totalWan),
+        runwayYears: Number(res.runway.investYears.toFixed(1)),
+        isPerpetual: Boolean(res.runway.isPerpetual)
+      });
+    }
+
     const resultStage = document.getElementById("result-stage");
     if (resultStage) {
       if (window.MotionUI && typeof window.MotionUI.choreographResultStage === "function") {
@@ -1268,6 +1410,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
   function updateAll(opts = {}) {
     const res = CALC.compute(state);
+    applyCommunityPercentile(res);
     lastResult = res;
     const isCalc = Boolean(state.isCalculated);
     const suppressHeroNumberSync = Boolean(opts.suppressHeroNumberSync);
@@ -2200,6 +2343,7 @@ window.FREEDOM_SHARE_CONFIG = {
     }
     renderPosterModalContent();
     openModalSafe(document.getElementById("modal-receipt"));
+    trackTelemetryEvent("open_poster", { posterStyle: state.posterStyle });
   }
 
   // Canvas 通用工具：自动换行拆分
@@ -2236,11 +2380,11 @@ window.FREEDOM_SHARE_CONFIG = {
     ctx.fillRect(xStart, yStart, width, 3);
 
     ctx.fillStyle = textColor;
-    ctx.font = "900 24px 'Noto Sans SC', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.font = `900 24px ${CANVAS_SANS}`;
     ctx.fillText("搜「自由标价器」或扫码 · 测测你能躺平多少年", xStart, yStart + 52);
 
     ctx.fillStyle = subColor;
-    ctx.font = "500 19px 'Noto Sans SC', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.font = `500 19px ${CANVAS_SANS}`;
     ctx.fillText("财富自由需要多少钱 · 全球 112 城与个人躺平计算器", xStart, yStart + 88);
 
     // 标准 QR Code 绘制（加大尺寸与白边 Quiet Zone，扫码容错更高）
@@ -2288,11 +2432,11 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.stroke();
 
       ctx.fillStyle = "#635F58";
-      ctx.font = "600 19px 'Noto Sans SC', 'PingFang SC', sans-serif";
+      ctx.font = `600 19px ${CANVAS_SANS}`;
       ctx.fillText(st.label, cx + 20, y + 40);
 
       ctx.fillStyle = "#181715";
-      ctx.font = "700 36px 'Inter', 'Noto Sans SC', 'PingFang SC', sans-serif";
+      ctx.font = `700 36px ${CANVAS_SANS}`;
       ctx.fillText(st.val, cx + 20, y + 92);
     });
   }
@@ -2337,7 +2481,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
       // 刊头元信息
       ctx.fillStyle = "#5C574F";
-      ctx.font = "700 20px 'Noto Sans SC', sans-serif";
+      ctx.font = `700 20px ${CANVAS_SANS}`;
       ctx.fillText(`特刊号 · ${rk.runwayRank.level}`, 68, 86);
       ctx.textAlign = "right";
       ctx.fillText(metaText, W - 68, 86);
@@ -2345,7 +2489,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
       // 宋体刊头大字
       ctx.fillStyle = "#1D1B18";
-      ctx.font = "900 76px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.font = `900 76px ${CANVAS_SERIF}`;
       ctx.textAlign = "center";
       ctx.fillText("自   由   日   报", W / 2, 178);
       ctx.textAlign = "left";
@@ -2359,7 +2503,7 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.font = "600 18px Georgia, serif";
       ctx.fillText("THE FREEDOM PRICER DAILY", 68, 246);
       ctx.textAlign = "right";
-      ctx.font = "700 18px 'Noto Sans SC', sans-serif";
+      ctx.font = `700 18px ${CANVAS_SANS}`;
       ctx.fillText("头版鉴定", W - 68, 246);
       ctx.textAlign = "left";
 
@@ -2367,7 +2511,7 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.fillRect(68, 264, W - 136, 2);
 
       // 头条金句（带暖黄荧光笔底色）
-      ctx.font = "900 48px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.font = `900 48px ${CANVAS_SERIF}`;
       const hLines = wrapCanvasText(ctx, currentQuote.headline, W - 136);
       let yPos = 344;
       hLines.forEach((ln) => {
@@ -2387,7 +2531,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
       // 朱砂竖线 + 正文领读
       yPos += 14;
-      ctx.font = "500 26px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.font = `500 26px ${CANVAS_SERIF}`;
       const sLines = wrapCanvasText(ctx, currentQuote.text, W - 164);
       const quoteStartY = yPos;
       sLines.forEach((ln) => {
@@ -2407,17 +2551,17 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.strokeRect(68, rankY, W - 136, 98);
 
       ctx.fillStyle = "#635F58";
-      ctx.font = "700 18px 'Noto Sans SC', sans-serif";
+      ctx.font = `700 18px ${CANVAS_SANS}`;
       ctx.fillText("当前躺平段位", 92, rankY + 36);
       ctx.fillStyle = "#1D1B18";
-      ctx.font = "900 28px 'Noto Sans SC', sans-serif";
+      ctx.font = `900 28px ${CANVAS_SANS}`;
       ctx.fillText(rk.runwayRank.title, 92, rankY + 76);
 
       ctx.fillStyle = "#C8432B";
       roundRectPath(ctx, W - 216, rankY + 26, 124, 46, 8);
       ctx.fill();
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = "700 21px 'Inter', 'Noto Sans SC', sans-serif";
+      ctx.font = `700 21px ${CANVAS_SANS}`;
       ctx.textAlign = "center";
       ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, W - 154, rankY + 56);
       ctx.textAlign = "left";
@@ -2449,18 +2593,18 @@ window.FREEDOM_SHARE_CONFIG = {
 
       // 头部段位与徽章
       ctx.fillStyle = "#181715";
-      ctx.font = "900 34px 'Noto Sans SC', sans-serif";
+      ctx.font = `900 34px ${CANVAS_SANS}`;
       ctx.fillText(rk.runwayRank.title, 96, 134);
 
       ctx.fillStyle = "#78736B";
-      ctx.font = "600 20px 'Inter', 'Noto Sans SC', sans-serif";
+      ctx.font = `600 20px ${CANVAS_SANS}`;
       ctx.fillText(`${metaText} · 自由标价器典藏卡`, 96, 174);
 
       ctx.fillStyle = "#C8432B";
       roundRectPath(ctx, W - 244, 102, 148, 48, 10);
       ctx.fill();
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = "700 22px 'Inter', 'Noto Sans SC', sans-serif";
+      ctx.font = `700 22px ${CANVAS_SANS}`;
       ctx.textAlign = "center";
       ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, W - 170, 133);
       ctx.textAlign = "left";
@@ -2483,7 +2627,7 @@ window.FREEDOM_SHARE_CONFIG = {
       }
 
       ctx.fillStyle = "#181715";
-      ctx.font = "900 40px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.font = `900 40px ${CANVAS_SERIF}`;
       const hLines = wrapCanvasText(ctx, currentQuote.headline, W - 252);
       let yPos = 292;
       hLines.forEach((ln) => {
@@ -2493,7 +2637,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
       yPos += 14;
       ctx.fillStyle = "#524E47";
-      ctx.font = "500 24px 'Noto Sans SC', sans-serif";
+      ctx.font = `500 24px ${CANVAS_SANS}`;
       const sLines = wrapCanvasText(ctx, currentQuote.text, W - 252);
       sLines.forEach((ln) => {
         ctx.fillText(ln, 126, yPos);
@@ -2507,7 +2651,7 @@ window.FREEDOM_SHARE_CONFIG = {
       const bar1Pct = opts.showBeat ? rk.beatRunwayPct : rw.lifeCoveragePct;
 
       ctx.fillStyle = "#181715";
-      ctx.font = "700 20px 'Noto Sans SC', sans-serif";
+      ctx.font = `700 20px ${CANVAS_SANS}`;
       ctx.fillText(bar1Label, 96, barY);
       ctx.textAlign = "right";
       ctx.fillText(`${bar1Pct}%`, 96 + barW, barY);
@@ -2545,7 +2689,7 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.strokeRect(32, 32, W - 64, H - 64);
 
       ctx.fillStyle = "#7D7870";
-      ctx.font = "600 20px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.font = `600 20px ${CANVAS_SERIF}`;
       ctx.fillText(`No. ${rk.runwayRank.level} / 2026`, 68, 90);
       ctx.textAlign = "right";
       ctx.fillText(metaText, W - 68, 90);
@@ -2576,7 +2720,7 @@ window.FREEDOM_SHARE_CONFIG = {
         782,
         180,
         710,
-        "900 44px 'Noto Serif SC', 'Songti SC', serif",
+        `900 44px ${CANVAS_SERIF}`,
         "#181715",
         52,
         66
@@ -2587,7 +2731,7 @@ window.FREEDOM_SHARE_CONFIG = {
         lastHeadlineX - 64,
         180,
         710,
-        "500 24px 'Noto Serif SC', 'Songti SC', serif",
+        `500 24px ${CANVAS_SERIF}`,
         "#635F58",
         30,
         40
@@ -2595,7 +2739,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
       // 左上：竖签段位名
       ctx.fillStyle = "#181715";
-      ctx.font = "900 26px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.font = `900 26px ${CANVAS_SERIF}`;
       const rkLines = wrapCanvasText(ctx, rk.runwayRank.title, 220);
       let ry = 188;
       rkLines.forEach((ln) => {
@@ -2610,7 +2754,7 @@ window.FREEDOM_SHARE_CONFIG = {
       roundRectPath(ctx, sealX, sealY, 100, 100, 10);
       ctx.fill();
       ctx.fillStyle = "#F8E9E2";
-      ctx.font = "900 36px 'Noto Serif SC', 'Songti SC', serif";
+      ctx.font = `900 36px ${CANVAS_SERIF}`;
       ctx.textAlign = "center";
       ctx.fillText(rk.sealText[0] || "自", sealX + 50, sealY + 44);
       ctx.fillText(rk.sealText[1] || "由", sealX + 50, sealY + 84);
@@ -2620,16 +2764,37 @@ window.FREEDOM_SHARE_CONFIG = {
       drawCanvasQrFooter(ctx, 68, 968, W - 136, "#181715", "#635F58", shareSeed);
     }
 
+    trackTelemetryEvent("save_poster", { posterStyle: state.posterStyle });
+
+    const fileName = `自由标价器_${state.posterStyle}_${res.displayCityName}.png`;
     const dataUrl = canvas.toDataURL("image/png");
-    const isWeChat = /MicroMessenger/i.test(navigator.userAgent || "");
-    if (isWeChat) {
+    const ua = navigator.userAgent || "";
+    const isInAppWebView = /MicroMessenger|QQ\/|Weibo|XiaoHongShu|xhs|Aweme|ByteLocale/i.test(ua);
+    const isTouchMobile = window.innerWidth <= 760 || /iPhone|iPad|iPod|Android/i.test(ua);
+
+    if (isInAppWebView || isTouchMobile) {
       const renderArea = document.getElementById("receipt-render-area");
       if (renderArea) {
+        const canNativeShare = typeof navigator.share === "function" && typeof File !== "undefined";
         renderArea.innerHTML = `
           <div class="wechat-poster-save-box">
-            <div class="wechat-save-tip">微信内请长按下方高清海报保存或转发</div>
+            <div class="wechat-save-tip">${
+              isInAppWebView
+                ? "已生成高清原图 · 请长按下方海报保存到相册或转发"
+                : "已生成高清原图 · 长按图片存相册，或用系统分享保存"
+            }</div>
             <img src="${dataUrl}" alt="自由标价器专属海报" />
             <div class="wechat-save-actions">
+              ${
+                canNativeShare
+                  ? '<button type="button" class="btn-pill dark" id="btn-native-share-poster">调用系统分享 / 存相册</button>'
+                  : ""
+              }
+              ${
+                !isInAppWebView
+                  ? '<button type="button" class="btn-pill" id="btn-direct-dl-poster">直接下载 PNG</button>'
+                  : ""
+              }
               <button type="button" class="btn-pill" id="btn-wechat-poster-back">返回切换版式</button>
             </div>
           </div>
@@ -2638,6 +2803,43 @@ window.FREEDOM_SHARE_CONFIG = {
         if (backBtn) {
           backBtn.addEventListener("click", renderPosterModalContent);
         }
+        const directBtn = document.getElementById("btn-direct-dl-poster");
+        if (directBtn) {
+          directBtn.addEventListener("click", () => {
+            const dlLink = document.createElement("a");
+            dlLink.href = dataUrl;
+            dlLink.download = fileName;
+            document.body.appendChild(dlLink);
+            dlLink.click();
+            document.body.removeChild(dlLink);
+            showToast("高清海报图已开始下载");
+          });
+        }
+        const shareBtn = document.getElementById("btn-native-share-poster");
+        if (shareBtn) {
+          shareBtn.addEventListener("click", async () => {
+            try {
+              const resBlob = await fetch(dataUrl);
+              const blob = await resBlob.blob();
+              const file = new File([blob], fileName, { type: "image/png" });
+              if (typeof navigator.canShare === "function" && !navigator.canShare({ files: [file] })) {
+                await navigator.share({
+                  title: "自由标价器 · 专属段位海报",
+                  url: shareSeed
+                });
+                return;
+              }
+              await navigator.share({
+                files: [file],
+                title: "自由标价器 · 专属段位海报"
+              });
+            } catch (err) {
+              if (!err || err.name !== "AbortError") {
+                showToast("请长按上方海报直接保存到相册");
+              }
+            }
+          });
+        }
         showToast("已生成高清海报，长按图片即可保存");
         return;
       }
@@ -2645,7 +2847,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
     const link = document.createElement("a");
     link.href = dataUrl;
-    link.download = `自由标价器_${state.posterStyle}_${res.displayCityName}.png`;
+    link.download = fileName;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -2915,6 +3117,7 @@ window.FREEDOM_SHARE_CONFIG = {
 
       const btn = document.getElementById("btn-copy-share-link");
       copyTextSafe(shareText, "已复制分享链接与口令", btn);
+      trackTelemetryEvent("share_link", { posterStyle: state.posterStyle });
     });
 
     document.getElementById("btn-skip-city").addEventListener("click", () => {

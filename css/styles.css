@@ -58,7 +58,7 @@
   /* Apple / Swiss 现代无衬线排印系统（Inter + 系统中文黑体），衬线仅保留给平面海报 */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-display: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  --font-serif: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-serif: "Noto Serif SC", "Songti SC", "STSong", "Source Han Serif SC", "SimSun", "NSimSun", Georgia, serif;
 
   /* 六阶模块化字号阶梯 */
   --text-hero: clamp(46px, 6.2vw, 62px);
@@ -2506,6 +2506,8 @@ number-flow {
   margin-top: 10px;
   display: flex;
   justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* ==========================================================================
