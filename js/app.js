@@ -1201,6 +1201,7 @@ window.FREEDOM_SHARE_CONFIG = {
       lastTrackedCalcSig = calcSig;
       trackTelemetryEvent("calc", {
         cityId: state.cityId,
+        coreMode: state.coreMode,
         targetWan: Math.round(res.totalWan),
         runwayYears: Number(res.runway.investYears.toFixed(1)),
         isPerpetual: Boolean(res.runway.isPerpetual)

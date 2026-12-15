@@ -9,6 +9,8 @@ const distDir = path.join(rootDir, "dist");
 const PUBLIC_FILES = [
   "index.html",
   "404.html",
+  "dashboard.html",
+  "7f4c9a2e8b1d5f3a6e0c4b8d2a9f1e5c.txt",
   "_headers",
   "robots.txt",
   "sitemap.xml",

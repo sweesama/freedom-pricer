@@ -11,6 +11,14 @@
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 
+/dashboard
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Robots-Tag: noindex, nofollow
+
+/dashboard.html
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Robots-Tag: noindex, nofollow
+
 /css/*
   Cache-Control: public, max-age=31536000, immutable
 

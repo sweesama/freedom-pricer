@@ -1,0 +1,50 @@
+name: Production Uptime & Endpoint Monitor
+
+on:
+  schedule:
+    # 每 6 小时自动巡检一次线上主域名、边缘健康接口、KV 统计与 SEO 索引文件
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe https://ziyouce.com endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e '
+            const checks = [
+              { url: "https://ziyouce.com/", assert: (txt) => txt.includes("自由标价器") },
+              { url: "https://ziyouce.com/api/health", assert: (txt) => { const j = JSON.parse(txt); return j.ok === true && j.kv === "ok"; } },
+              { url: "https://ziyouce.com/api/stats", assert: (txt) => { const j = JSON.parse(txt); return typeof j.totalCalcs === "number"; } },
+              { url: "https://ziyouce.com/sitemap.xml", assert: (txt) => txt.includes("https://ziyouce.com/") },
+              { url: "https://ziyouce.com/7f4c9a2e8b1d5f3a6e0c4b8d2a9f1e5c.txt", assert: (txt) => txt.trim() === "7f4c9a2e8b1d5f3a6e0c4b8d2a9f1e5c" }
+            ];
+            (async () => {
+              const rows = [];
+              let failed = false;
+              for (const c of checks) {
+                const t0 = Date.now();
+                const res = await fetch(c.url, { redirect: "follow" });
+                const body = await res.text();
+                const ms = Date.now() - t0;
+                const ok = res.ok && c.assert(body);
+                if (!ok) failed = true;
+                rows.push(`| ${c.url} | ${res.status} | ${ms} ms | ${ok ? "PASS" : "FAIL"} |`);
+              }
+              const summary = [
+                "### ziyouce.com Uptime Check",
+                "",
+                "| URL | HTTP | Latency | Result |",
+                "| --- | --- | --- | --- |",
+                ...rows
+              ].join("\n");
+              console.log(summary);
+              if (process.env.GITHUB_STEP_SUMMARY) {
+                require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
+              }
+              if (failed) process.exit(1);
+            })().catch((e) => { console.error(e); process.exit(1); });
+          '
