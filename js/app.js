@@ -12,7 +12,7 @@
 window.FREEDOM_SHARE_CONFIG = {
   brandName: "自由标价器",
   searchKeyword: "自由标价器",
-  productionUrl: "", // 上线部署到正式域名后可填入如 "https://example.com/"，让导出海报二维码永久指向正式站
+  productionUrl: "https://ziyouce.com/", // 主域名：导出海报二维码与分享链接永久指向正式站
   miniProgramAppId: "", // 预留微信小程序 AppID 接口口子
   miniProgramPath: "/pages/index/index",
   appUniversalLink: "", // 预留 App Universal Link 接口口子

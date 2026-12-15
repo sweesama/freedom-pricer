@@ -2,7 +2,7 @@
 
 一款基于真实统计公报基准与抗通胀复利模型的个人财务自由计算器。支持双向测算「实现财富自由需要多少本金」与「现有存款能躺平多少年」，并内置三套 3:4 平面级海报生成器与离线 PWA 能力。
 
-- 线上地址：[https://freedom-pricer.pages.dev/](https://freedom-pricer.pages.dev/)
+- 正式域名：[https://ziyouce.com/](https://ziyouce.com/)（Cloudflare Pages 默认源站：`https://freedom-pricer.pages.dev/`）
 
 ## 核心特性
 

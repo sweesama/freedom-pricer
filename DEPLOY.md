@@ -1,7 +1,7 @@
 # 自由标价器 · Cloudflare Pages 部署与域名绑定指南
 
 当前已上线至 Cloudflare Pages：
-- 正式托管地址：`https://freedom-pricer.pages.dev`
+- 正式主域名：`https://ziyouce.com`（Cloudflare Pages 默认托管源站：`https://freedom-pricer.pages.dev`）
 - 构建输出目录：`dist/`（仅包含对外静态资源，自动隔离 `wrangler.toml` / `scripts/` / `deploy.ps1` / `DEPLOY.md`）
 
 ---

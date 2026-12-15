@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://freedom-pricer.pages.dev/sitemap.xml
+Sitemap: https://ziyouce.com/sitemap.xml

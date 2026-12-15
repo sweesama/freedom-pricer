@@ -16,4 +16,4 @@ Write-Host "[3/3] Deploying dist/ to Cloudflare Pages (freedom-pricer)..." -Fore
 wrangler pages deploy dist --project-name=freedom-pricer --branch=main
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "Deployment complete: https://freedom-pricer.pages.dev" -ForegroundColor Green
+Write-Host "Deployment complete: https://ziyouce.com (Pages origin: https://freedom-pricer.pages.dev)" -ForegroundColor Green
