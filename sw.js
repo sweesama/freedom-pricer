@@ -1,4 +1,4 @@
-const CACHE_NAME = "freedom-pricer-v21";
+const CACHE_NAME = "freedom-pricer-v22";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());

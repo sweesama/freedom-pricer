@@ -406,6 +406,9 @@ window.FREEDOM_SHARE_CONFIG = {
 
   function trackTelemetryEvent(type, extra = {}) {
     try {
+      if (typeof window.gtag === "function") {
+        window.gtag("event", `fp_${type}`, extra);
+      }
       if (typeof fetch !== "function" || (window.location.protocol !== "http:" && window.location.protocol !== "https:")) {
         return;
       }
