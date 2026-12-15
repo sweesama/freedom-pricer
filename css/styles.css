@@ -1,11 +1,19 @@
 /* ==========================================================================
    自由标价器 · Warm Paper Ink & Single Vermilion Design System
-   参考 huashu-design (v3.5) 界面范式与排印系统：
    1. 温润纸感体系 (#F7F6F2 / #FFFFFF / #181715) + 单一语义朱砂红 (#C8432B)，零红绿撞色
-   2. Figtree + Noto Serif SC + Noto Sans SC 字体嗓音分工，开启 font-synthesis: none 与 tabular-nums
-   3. 签名物件「人生自由刻度尺」+ 精装「人生自由账本」层级排版（去图标堆砌与全大写模板标签）
+   2. 自托管 Inter 精密西文数字字体 + 系统现代无衬线中文栈；衬线仅保留给平面海报
+   3. 签名物件「人生自由刻度尺」+ 精装「人生自由账本」层级排版
    4. 三套 3:4 平面海报范式：自由日报 / 典藏集换卡 / 留白朱印签
    ========================================================================== */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../assets/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
 
 :root {
   /* 温润纸感与深炭墨单色阶 */
@@ -324,18 +332,8 @@ p {
 }
 
 /* ==========================================================================
-   2. 置顶双核舞台：先说人话 + 雕塑感大数 + 签名「人生自由刻度尺」
+   2. 结果舞台核心指标：先说人话 + 雕塑感大数 + 签名「人生自由刻度尺」
    ========================================================================== */
-.hero-card {
-  background: var(--bg-card);
-  color: var(--ink-primary);
-  border-radius: var(--radius-xl);
-  padding: 24px 28px;
-  margin-bottom: 16px;
-  box-shadow: var(--shadow-hero);
-  border: 1px solid var(--border-light);
-}
-
 .core-mode-switch {
   position: relative;
   display: grid;
@@ -538,6 +536,13 @@ number-flow {
   font-size: 13px;
   color: var(--ink-secondary);
   margin-bottom: 14px;
+}
+
+.runway-scope-note {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin: -8px 0 12px;
+  line-height: 1.45;
 }
 
 /* 签名物件一：高精度刻度本金构成条 */
@@ -846,16 +851,7 @@ number-flow {
   gap: 14px;
 }
 
-/* 独立轻巧的可选城市参考卡 */
-.city-ref-sheet {
-  background: var(--bg-card);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-lg);
-  padding: 18px 24px;
-  box-shadow: var(--shadow-card);
-}
-
-/* 连续精装账本容器（01~06 行以细线优雅分隔，告别 7 张重复大卡片和图标框） */
+/* 连续精装账本容器（01~06 行以细线优雅分隔，告别重复大卡片与图标框） */
 .ledger-sheet {
   background: var(--bg-card);
   border: 1px solid var(--border-light);
@@ -1460,36 +1456,8 @@ number-flow {
 }
 
 /* ==========================================================================
-   6. 底部「确认生成段位海报」主召唤卡（深炭墨底 + 单一朱砂主行动钮）
+   6. 段位海报主行动钮
    ========================================================================== */
-.poster-cta-card {
-  margin-top: 4px;
-  background: var(--ink-primary);
-  color: #FFFFFF;
-  border-radius: var(--radius-xl);
-  padding: 24px 28px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 18px;
-  box-shadow: var(--shadow-hero);
-}
-
-.poster-cta-text h3 {
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: #FFFFFF;
-}
-
-.poster-cta-text p {
-  font-size: 13px;
-  color: #B8B2A6;
-  margin-top: 4px;
-}
-
 .btn-generate-poster {
   height: 46px;
   padding: 0 24px;
@@ -2145,8 +2113,8 @@ number-flow {
 
 .poster-stats-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 6px;
   margin-top: 14px;
 }
 
@@ -2676,30 +2644,27 @@ number-flow {
   .sheet-drag-handle {
     display: block;
   }
+
+  .poster-stat-cell {
+    padding: 7px 7px;
+  }
+
+  .poster-stat-label {
+    font-size: 10px;
+  }
+
+  .poster-stat-val {
+    font-size: 14px;
+  }
 }
 
 /* ==========================================================================
    10. 悬念揭晓、汇总动画、微调反馈、城市搜索、婚嫁折叠与悬浮底栏
    ========================================================================== */
-@keyframes mysteryPulse {
-  0%, 100% { opacity: 0.92; }
-  50% { opacity: 0.48; }
-}
-
 @keyframes revealPop {
   0% { transform: scale(0.92); opacity: 0.4; }
   65% { transform: scale(1.04); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
-}
-
-.hero-card.is-mystery .hero-amount {
-  color: var(--ink-secondary);
-  letter-spacing: 0.04em;
-  animation: mysteryPulse 2.4s ease-in-out infinite;
-}
-
-.hero-card.is-mystery .hero-rank-lvl {
-  background: var(--ink-muted);
 }
 
 .reveal-pop {
@@ -2746,7 +2711,7 @@ number-flow {
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
   margin-left: 6px;
   vertical-align: middle;
 }
@@ -2853,10 +2818,41 @@ number-flow {
   text-decoration: underline;
 }
 
+.dual-slider-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.dual-slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+
+.dual-slider-head strong {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .feedback-btn-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .dual-slider-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  #result-feedback-dock .feedback-btn-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .feedback-choice-btn {
@@ -3320,7 +3316,7 @@ number-flow {
   gap: 8px;
   flex-wrap: wrap;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--ink-primary);
 }
 
@@ -3497,7 +3493,6 @@ number-flow {
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
   .intro-card.is-mystery .intro-mystery-num,
-  .hero-card.is-mystery .hero-amount,
   .reveal-pop,
   .hero-calc-ticker::after {
     animation: none !important;

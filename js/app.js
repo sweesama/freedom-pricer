@@ -37,6 +37,10 @@ window.FREEDOM_SHARE_CONFIG = {
     if (state.coreMode === "runway") params.set("m", "runway");
     if (state.formulaMode && state.formulaMode !== "xiaolin_480") {
       params.set("fm", state.formulaMode);
+      if (state.formulaMode === "custom") {
+        params.set("nom", state.customNominalReturn ?? 4.5);
+        params.set("inf", state.customInflation ?? 2.0);
+      }
     }
     params.set("exp", state.monthlyExpense ?? 8000);
     params.set("hm", state.housingMode || "buy");
@@ -47,6 +51,7 @@ window.FREEDOM_SHARE_CONFIG = {
     }
     params.set("cc", state.childCount ?? 0);
     if ((state.childCount ?? 0) > 0) {
+      if (state.childEduStage === "age18") params.set("cs", "age18");
       params.set("ce", state.childCostWan ?? 0);
       if ((state.childMarriageWan ?? 0) > 0) params.set("cm", state.childMarriageWan);
     }
@@ -322,11 +327,50 @@ window.FREEDOM_SHARE_CONFIG = {
       if (!resp.ok) return;
       const bm = await resp.json();
       if (!bm || typeof bm !== "object") return;
+      const factor = Number(bm.cpiAdjustmentFactor) || 1.0;
+      const overrides = bm.cityOverrides && typeof bm.cityOverrides === "object" ? bm.cityOverrides : {};
+      const shouldScale = factor > 0.7 && factor < 2.5 && Math.abs(factor - 1.0) >= 0.005;
+
       DATA.dataMeta = {
         yearLabel: bm.yearLabel || "2025–2026",
         lastUpdated: bm.lastUpdated || "2026-12-14",
-        cpiAdjustmentFactor: Number(bm.cpiAdjustmentFactor) || 1.0
+        cpiAdjustmentFactor: factor
       };
+
+      if (!DATA._cpiApplied && (shouldScale || Object.keys(overrides).length > 0)) {
+        DATA._cpiApplied = true;
+        DATA.locationGroups.forEach((g) => {
+          g.cities.forEach((c) => {
+            if (shouldScale) {
+              if (Number.isFinite(c.monthlyExpense)) {
+                c.monthlyExpense = Math.round((c.monthlyExpense * factor) / 50) * 50;
+              }
+              if (Number.isFinite(c.monthlyRent)) {
+                c.monthlyRent = Math.round((c.monthlyRent * factor) / 50) * 50;
+              }
+              if (Number.isFinite(c.statPerCapita)) {
+                c.statPerCapita = Math.round((c.statPerCapita * factor) / 50) * 50;
+              }
+              if (Number.isFinite(c.housePriceWan) && c.housePriceWan > 0) {
+                c.housePriceWan = Math.round(c.housePriceWan * factor);
+              }
+              if (Number.isFinite(c.childCostWan) && c.childCostWan > 0) {
+                c.childCostWan = Math.round(c.childCostWan * factor);
+              }
+              if (Number.isFinite(c.medicalReserveWan) && c.medicalReserveWan > 0) {
+                c.medicalReserveWan = Math.round(c.medicalReserveWan * factor);
+              }
+            }
+            if (overrides[c.id] && typeof overrides[c.id] === "object") {
+              Object.assign(c, overrides[c.id]);
+            }
+          });
+        });
+        renderCityDropdowns();
+        renderPersonas();
+        updateAll();
+      }
+
       refreshDataFreshnessLabels();
     } catch (_) {
       // ignore offline or fetch errors gracefully
@@ -407,11 +451,18 @@ window.FREEDOM_SHARE_CONFIG = {
       if (["xiaolin_480", "rule_300", "die_with_zero", "custom"].includes(fmode)) {
         state.formulaMode = fmode;
       }
+      if (sp.has("nom")) {
+        state.customNominalReturn = Math.max(1.5, Math.min(12.0, parseNum(sp.get("nom"), 4.5)));
+      }
+      if (sp.has("inf")) {
+        state.customInflation = Math.max(0.0, Math.min(8.0, parseNum(sp.get("inf"), 2.0)));
+      }
 
       if (sp.has("exp")) state.monthlyExpense = Math.max(0, parseNum(sp.get("exp"), 8000));
 
       const hm = sp.get("hm");
-      if (hm === "buy" || hm === "rent" || hm === "owned") state.housingMode = hm;
+      if (hm === "buy" || hm === "rent" || hm === "own_paid") state.housingMode = hm;
+      else if (hm === "owned") state.housingMode = "own_paid";
       if (sp.has("hp")) state.housePriceWan = Math.max(0, parseNum(sp.get("hp"), 0));
       if (sp.has("rt")) state.monthlyRent = Math.max(0, parseNum(sp.get("rt"), 0));
 
@@ -421,6 +472,8 @@ window.FREEDOM_SHARE_CONFIG = {
       if (sp.has("cc")) {
         state.childCount = Math.max(0, Math.min(20, Math.round(parseNum(sp.get("cc"), 0))));
       }
+      const cs = sp.get("cs");
+      if (cs === "age18" || cs === "age22") state.childEduStage = cs;
       if (sp.has("ce")) state.childCostWan = Math.max(0, parseNum(sp.get("ce"), 0));
       if (sp.has("cm")) {
         state.childMarriageWan = Math.max(0, parseNum(sp.get("cm"), 0));
@@ -1356,6 +1409,21 @@ window.FREEDOM_SHARE_CONFIG = {
       }
     }
 
+    const scopeNoteEl = document.getElementById("runway-scope-note");
+    if (scopeNoteEl) {
+      const hasBigOneTime =
+        (state.housingMode === "buy" && Number(state.housePriceWan) > 0) ||
+        Number(state.childCount) > 0 ||
+        Number(state.medicalReserveWan) > 0;
+      if (isCalc && hasBigOneTime) {
+        scopeNoteEl.textContent =
+          "口径说明：此躺平年数按当前月度日常与租房支出滚动测算，未扣除一次性购房、子女教育或医疗储备大额支出。";
+        scopeNoteEl.style.display = "block";
+      } else {
+        scopeNoteEl.style.display = "none";
+      }
+    }
+
     // 渲染签名物件「人生自由刻度尺」
     const pastPctRuler = Math.max(4, Math.min(88, Math.round((res.currentAge / res.lifeExpectancy) * 100)));
     const runwaySpanYears = rw.isPerpetual
@@ -1490,7 +1558,15 @@ window.FREEDOM_SHARE_CONFIG = {
     const gapPct = Math.max(0, 100 - pastPctRuler - runwayPctRuler);
     const dwzCalloutHtml = !isCalc
       ? ""
-      : state.formulaMode !== "die_with_zero" && res.savedByDwzWan >= 5
+      : state.formulaMode === "die_with_zero"
+      ? `
+      <div class="dwz-Banner">
+        <div style="font-size:12.5px;color:var(--ink-primary);">
+          当前已开启 <strong>「活到 ${res.lifeExpectancy} 岁本金刚好花光」</strong> 模式（日常乘数 ${res.dwzMult} 倍），相比 480 倍永续模式已省下 <strong>¥${res.savedByDwzWan.toFixed(1)} 万元</strong>。
+        </div>
+      </div>
+    `
+      : res.savedByDwzWan >= 5
       ? `
       <div class="dwz-Banner">
         <div style="font-size:12.5px;color:var(--ink-primary);">
@@ -1501,13 +1577,7 @@ window.FREEDOM_SHARE_CONFIG = {
         </button>
       </div>
     `
-      : `
-      <div class="dwz-Banner">
-        <div style="font-size:12.5px;color:var(--ink-primary);">
-          当前已开启 <strong>「活到 ${res.lifeExpectancy} 岁本金刚好花光」</strong> 模式（日常乘数 ${res.dwzMult} 倍），相比 480 倍永续模式已省下 <strong>¥${res.savedByDwzWan.toFixed(1)} 万元</strong>。
-        </div>
-      </div>
-    `;
+      : "";
 
     const lifeTimelineBox = document.getElementById("life-timeline-box");
     if (lifeTimelineBox) {

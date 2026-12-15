@@ -14,13 +14,13 @@
   <meta property="og:site_name" content="自由标价器" />
   <meta property="og:url" content="https://freedom-pricer.pages.dev/" />
   <meta property="og:title" content="自由标价器 · 财富自由需要多少钱 / 现有存款能躺平多少年" />
-  <meta property="og:description" content="内置全球86城2025–2026统计公报基准，30秒测出你的财富自由标价与可躺平年数，一键生成专属段位海报。" />
+  <meta property="og:description" content="内置全球112城2025–2026统计公报基准，30秒测出你的财富自由标价与可躺平年数，一键生成专属段位海报。" />
   <meta property="og:image" content="https://freedom-pricer.pages.dev/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="自由标价器 · 财富自由需要多少钱 / 现有存款能躺平多少年" />
-  <meta name="twitter:description" content="内置全球86城2025–2026统计公报基准，30秒测出你的财富自由标价与可躺平年数，一键生成专属段位海报。" />
+  <meta name="twitter:description" content="内置全球112城2025–2026统计公报基准，30秒测出你的财富自由标价与可躺平年数，一键生成专属段位海报。" />
   <meta name="twitter:image" content="https://freedom-pricer.pages.dev/assets/og-cover.png" />
   <link rel="canonical" href="https://freedom-pricer.pages.dev/" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -32,7 +32,7 @@
     "@type": "WebApplication",
     "name": "自由标价器",
     "url": "https://freedom-pricer.pages.dev/",
-    "description": "内置全球86城2025–2026统计公报基准，测算财富自由目标本金与现有存款可躺平年数，生成专属段位海报。",
+    "description": "内置全球112城2025–2026统计公报基准，测算财富自由目标本金与现有存款可躺平年数，生成专属段位海报。",
     "applicationCategory": "FinanceApplication",
     "operatingSystem": "All",
     "browserRequirements": "Requires JavaScript",
@@ -43,11 +43,12 @@
     }
   }
   </script>
+  <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/styles.css?v=20261214v15" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="css/styles.css?v=20261215v17" />
 </head>
 <body>
 
@@ -433,17 +434,17 @@
             </div>
 
             <div class="row-body">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+              <div class="dual-slider-grid">
                 <div>
-                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:8px;">
-                    <span style="color:var(--ink-secondary);font-weight:600;">你现在多少岁？（12 ~ 85岁）</span>
+                  <div class="dual-slider-head">
+                    <span style="color:var(--ink-secondary);font-weight:500;">你现在多少岁？（12 ~ 85岁）</span>
                     <strong class="tabular-nums" id="lbl-current-age" style="font-size:14px;">35 岁</strong>
                   </div>
                   <input type="range" id="slider-current-age" class="clean-slider" min="12" max="85" step="1" value="35" />
                 </div>
                 <div>
-                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:8px;">
-                    <span style="color:var(--ink-secondary);font-weight:600;">预期活到多少岁？（可仅隔1岁）</span>
+                  <div class="dual-slider-head">
+                    <span style="color:var(--ink-secondary);font-weight:500;">预期活到多少岁？（可仅隔1岁）</span>
                     <strong class="tabular-nums" id="lbl-life-exp" style="font-size:14px;">85 岁</strong>
                   </div>
                   <input type="range" id="slider-life-exp" class="clean-slider" min="13" max="130" step="1" value="85" />
@@ -480,16 +481,16 @@
             </div>
 
             <div class="row-body" id="subpanel-custom" style="display:none;">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+              <div class="dual-slider-grid">
                 <div>
-                  <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px;">
+                  <div class="dual-slider-head">
                     <span style="color:var(--ink-secondary);">预期年化理财收益率</span>
                     <strong class="tabular-nums" id="lbl-custom-nom">4.5%</strong>
                   </div>
                   <input type="range" id="slider-custom-nom" class="clean-slider" min="1.5" max="12.0" step="0.1" value="4.5" />
                 </div>
                 <div>
-                  <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px;">
+                  <div class="dual-slider-head">
                     <span style="color:var(--ink-secondary);">预期长期年均通胀率</span>
                     <strong class="tabular-nums" id="lbl-custom-inf">2.0%</strong>
                   </div>
@@ -593,6 +594,7 @@
             <div class="hero-summary-line tabular-nums" id="runway-summary-line">
               精确折合 9 年 5 个月 · 躺平实力击败全国同龄人
             </div>
+            <div class="runway-scope-note" id="runway-scope-note" style="display:none;"></div>
 
             <div class="freedom-ruler tabular-nums" id="hero-life-ruler"></div>
             <div class="prop-legend" id="runway-metrics-grid"></div>
@@ -618,11 +620,11 @@
             </div>
             <div class="feedback-btn-row">
               <button type="button" class="feedback-choice-btn" id="btn-fb-too-high">
-                <span class="fb-main">觉得多了 · 砍掉一部分</span>
+                <span class="fb-main">觉得多了 · 试着减负</span>
                 <span class="fb-sub">试算精简开销 / 租房 / 活到预期寿命花光</span>
               </button>
               <button type="button" class="feedback-choice-btn" id="btn-fb-too-low">
-                <span class="fb-main">觉得少了 · 加点品质预算</span>
+                <span class="fb-main">觉得少了 · 加点预算</span>
                 <span class="fb-sub">加码旅行爱好金 / 医疗金 / 本金永续</span>
               </button>
             </div>
@@ -773,12 +775,12 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=20261214v15"></script>
-  <script src="js/calculator.js?v=20261214v15"></script>
-  <script src="js/qrcode.js?v=20261214v15"></script>
-  <script src="js/vendor/motion-kit.min.js?v=20261214v15"></script>
-  <script src="js/motion-ui.js?v=20261214v15"></script>
-  <script src="js/app.js?v=20261214v15"></script>
+  <script src="js/data.js?v=20261215v17"></script>
+  <script src="js/calculator.js?v=20261215v17"></script>
+  <script src="js/qrcode.js?v=20261215v17"></script>
+  <script src="js/vendor/motion-kit.min.js?v=20261215v17"></script>
+  <script src="js/motion-ui.js?v=20261215v17"></script>
+  <script src="js/app.js?v=20261215v17"></script>
   <!-- 部署统计接入预留口子：上线后可在此放入 Cloudflare Web Analytics / 百度统计 / Umami script -->
 </body>
 </html>
