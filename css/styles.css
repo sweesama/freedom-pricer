@@ -94,41 +94,12 @@ body {
   position: relative;
 }
 
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.022;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-h1, h2, h3 {
-  text-wrap: balance;
-}
-
-p {
-  text-wrap: pretty;
-}
-
-::selection {
-  background: rgba(200, 67, 43, 0.14);
-  color: var(--ink-primary);
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "cv02" 1, "cv03" 1, "cv04" 1, "cv11" 1;
-}
-
 .app-container {
   max-width: 940px;
   margin: 0 auto;
   padding: 0 20px;
   position: relative;
   z-index: 1;
-  transition: transform 320ms var(--ease-drawer), border-radius 320ms var(--ease-drawer);
 }
 
 /* ==========================================================================
@@ -147,14 +118,13 @@ p {
   padding: 12px 20px;
   border-radius: 0 0 16px 16px;
   transition:
-    background-color 220ms var(--ease-out-quart),
-    box-shadow 220ms var(--ease-out-quart),
-    backdrop-filter 220ms var(--ease-out-quart);
+    background-color 180ms var(--ease-out-quart),
+    box-shadow 180ms var(--ease-out-quart);
 }
 
 .app-header.is-scrolled {
   background: rgba(247, 246, 242, 0.84);
-  backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(140%);
   box-shadow:
     0 1px 0 rgba(24, 23, 21, 0.06),
     0 8px 24px -12px rgba(24, 23, 21, 0.08);
@@ -1037,7 +1007,7 @@ number-flow {
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  will-change: transform, width;
+  will-change: transform;
 }
 
 .nav-tabs > .seg-spring-thumb {
@@ -1740,8 +1710,8 @@ number-flow {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(24, 23, 21, 0.54);
-  backdrop-filter: blur(8px);
+  background: rgba(24, 23, 21, 0.5);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1751,6 +1721,10 @@ number-flow {
   visibility: hidden;
   pointer-events: none;
   transition: opacity 220ms var(--ease-out-quart), visibility 220ms linear;
+}
+
+.modal-scrim {
+  display: none;
 }
 
 .modal-overlay.open {
@@ -1766,9 +1740,11 @@ number-flow {
   width: 100%;
   padding: 22px 24px;
   position: relative;
+  z-index: 1;
   box-shadow: 0 24px 48px rgba(24, 23, 21, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   max-height: 94vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-gutter: stable;
   border: 1px solid var(--border-light);
   transform: translateY(12px) scale(0.96);
@@ -1788,12 +1764,23 @@ number-flow {
 
 .sheet-drag-handle {
   display: none;
+  width: 100%;
+  padding: 10px 0 14px;
+  margin: -10px 0 4px;
+  touch-action: none;
+  cursor: grab;
+  align-items: center;
+  justify-content: center;
+}
+
+.sheet-drag-handle::before {
+  content: "";
+  display: block;
   width: 38px;
   height: 4px;
   border-radius: 999px;
   background: var(--border-focus);
-  margin: -6px auto 14px;
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
 .sheet-dialog.wide {
@@ -1974,7 +1961,6 @@ number-flow {
 
 #receipt-render-area > * {
   transform-style: preserve-3d;
-  will-change: transform;
 }
 
 .poster-style-tabs.has-spring-thumb .poster-style-tab.active {
@@ -2614,15 +2600,27 @@ number-flow {
     padding: 9px 8px;
   }
 
-  /* 移动端 Vaul 底部抽屉与页面景深后退 */
-  body.has-open-sheet .app-container {
-    transform: scale(0.985);
-    border-radius: 16px;
-  }
-
+  /* 移动端 Vaul 底部抽屉（纯 GPU 合成，无全页缩放与模糊重绘） */
   .modal-overlay {
     align-items: flex-end;
     padding: 0;
+    background: transparent;
+    backdrop-filter: none;
+  }
+
+  .modal-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(24, 23, 21, 0.52);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 0;
+    transition: opacity 220ms var(--ease-out-quart);
+  }
+
+  .modal-overlay.open .modal-scrim {
+    opacity: 1;
   }
 
   .sheet-dialog {
@@ -2632,17 +2630,22 @@ number-flow {
     padding: 18px 18px calc(20px + env(safe-area-inset-bottom, 0px));
     transform: translate3d(0, 100%, 0);
     opacity: 1;
-    transition: transform 260ms var(--ease-out-quart);
+    transition: transform 240ms var(--ease-out-quart);
+  }
+
+  .modal-overlay.open .sheet-dialog,
+  .sheet-dialog.is-dragging {
+    will-change: transform;
   }
 
   .modal-overlay.open .sheet-dialog {
     transform: translate3d(0, 0, 0);
     opacity: 1;
-    transition: transform 340ms var(--ease-drawer);
+    transition: transform 320ms var(--ease-drawer);
   }
 
   .sheet-drag-handle {
-    display: block;
+    display: flex;
   }
 
   .poster-stat-cell {
@@ -3176,11 +3179,13 @@ number-flow {
 }
 
 @keyframes mysteryShimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% { transform: translate3d(-130%, 0, 0); }
+  100% { transform: translate3d(130%, 0, 0); }
 }
 
 .intro-mystery-num {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: baseline;
   margin-left: 6px;
@@ -3197,14 +3202,21 @@ number-flow {
 
 .intro-card.is-mystery .intro-mystery-num {
   color: var(--ink-secondary);
+  background: var(--bg-subtle);
+}
+
+.intro-card.is-mystery .intro-mystery-num::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   background: linear-gradient(
     110deg,
-    var(--bg-subtle) 30%,
-    rgba(255, 255, 255, 0.92) 48%,
-    var(--bg-subtle) 66%
+    transparent 25%,
+    rgba(255, 255, 255, 0.78) 50%,
+    transparent 75%
   );
-  background-size: 220% 100%;
-  animation: mysteryShimmer 2.8s ease-in-out infinite;
+  pointer-events: none;
+  animation: mysteryShimmer 2.6s ease-in-out infinite;
 }
 
 .intro-guide-sub {
@@ -3493,6 +3505,7 @@ number-flow {
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
   .intro-card.is-mystery .intro-mystery-num,
+  .intro-card.is-mystery .intro-mystery-num::after,
   .reveal-pop,
   .hero-calc-ticker::after {
     animation: none !important;
@@ -3503,6 +3516,7 @@ number-flow {
   .caret-chevron,
   .slider-live-bubble,
   .modal-overlay,
+  .modal-scrim,
   .sheet-dialog,
   .toast-banner,
   .prop-seg,

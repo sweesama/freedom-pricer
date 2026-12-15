@@ -719,25 +719,7 @@ window.FREEDOM_SHARE_CONFIG = {
     });
   }
 
-  function syncInputsFromState() {
-    document.querySelectorAll("#core-mode-switch .core-mode-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.cmode === state.coreMode);
-    });
-    document.getElementById("hero-pane-target").style.display =
-      state.coreMode === "target" ? "block" : "none";
-    document.getElementById("hero-pane-runway").style.display =
-      state.coreMode === "runway" ? "block" : "none";
-
-    const immediateMotion = !isMotionInitialized;
-
-    const introTarget = document.getElementById("intro-target-line");
-    const introRunway = document.getElementById("intro-runway-line");
-    const runwaySavBox = document.getElementById("runway-savings-box");
-    if (introTarget) introTarget.style.display = state.coreMode === "target" ? "block" : "none";
-    if (introRunway) introRunway.style.display = state.coreMode === "runway" ? "block" : "none";
-    setDisclosure(runwaySavBox, state.coreMode === "runway", { immediate: immediateMotion });
-
-    // 同步收起式辅助抽屉状态
+  function syncHelperDrawers(immediateMotion = false) {
     const cityDrawer = document.getElementById("city-drawer");
     const personaDrawer = document.getElementById("persona-drawer");
     const btnCityDrawer = document.getElementById("btn-toggle-city-drawer");
@@ -766,6 +748,28 @@ window.FREEDOM_SHARE_CONFIG = {
         ? "自己填 / 不参考"
         : city.name;
     }
+  }
+
+  function syncInputsFromState() {
+    document.querySelectorAll("#core-mode-switch .core-mode-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.cmode === state.coreMode);
+    });
+    document.getElementById("hero-pane-target").style.display =
+      state.coreMode === "target" ? "block" : "none";
+    document.getElementById("hero-pane-runway").style.display =
+      state.coreMode === "runway" ? "block" : "none";
+
+    const immediateMotion = !isMotionInitialized;
+
+    const introTarget = document.getElementById("intro-target-line");
+    const introRunway = document.getElementById("intro-runway-line");
+    const runwaySavBox = document.getElementById("runway-savings-box");
+    if (introTarget) introTarget.style.display = state.coreMode === "target" ? "block" : "none";
+    if (introRunway) introRunway.style.display = state.coreMode === "runway" ? "block" : "none";
+    setDisclosure(runwaySavBox, state.coreMode === "runway", { immediate: immediateMotion });
+
+    // 同步收起式辅助抽屉状态
+    syncHelperDrawers(immediateMotion);
 
     document.querySelectorAll("#persona-grid .grid-tile-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.persona === state.activePersona);
@@ -2746,12 +2750,12 @@ window.FREEDOM_SHARE_CONFIG = {
 
     document.getElementById("btn-toggle-city-drawer").addEventListener("click", () => {
       activeDrawer = activeDrawer === "city" ? "" : "city";
-      syncInputsFromState();
+      syncHelperDrawers(false);
     });
 
     document.getElementById("btn-toggle-persona-drawer").addEventListener("click", () => {
       activeDrawer = activeDrawer === "persona" ? "" : "persona";
-      syncInputsFromState();
+      syncHelperDrawers(false);
     });
 
     document.getElementById("btn-open-glossary").addEventListener("click", () => {
