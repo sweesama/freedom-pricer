@@ -51,20 +51,60 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/styles.css?v=20261216v24" />
+  <link rel="stylesheet" href="css/styles.css?v=20261216v25" />
+  <script>
+    (function () {
+      try {
+        var loc = window.location;
+        var hash = loc.hash || "";
+        var search = loc.search || "";
+        var incomingRaw = "";
+        var source = "";
+        var shareKeys = [
+          "exp", "sav", "hp", "rt", "cc", "ce", "cm", "med",
+          "age", "life", "c", "cn", "skip", "hh", "m", "fm",
+          "nom", "inf", "hm", "rm", "cs", "v"
+        ];
+        var sp = search ? new URLSearchParams(search) : new URLSearchParams();
+        var hasQueryShare = shareKeys.some(function (k) { return sp.has(k); });
+        if (hash.indexOf("#share=") === 0 && hash.length > 7) {
+          incomingRaw = hash.slice(7);
+          source = "hash";
+        } else if (hasQueryShare) {
+          incomingRaw = search.replace(/^\?/, "");
+          source = "query";
+        }
+        if (incomingRaw) {
+          window.__FP_INCOMING_SHARE__ = { source: source, raw: incomingRaw };
+        }
+        var lang = sp.get("lang");
+        var cleanSearch = (lang === "en" || lang === "zh") ? ("?lang=" + lang) : "";
+        var cleanRel = (loc.pathname || "/") + cleanSearch;
+        window.__FP_CLEAN_PAGE_LOCATION__ = loc.origin + cleanRel;
+        if ((incomingRaw || (search && search !== cleanSearch)) && window.history && window.history.replaceState) {
+          window.history.replaceState(null, "", cleanRel);
+        }
+      } catch (_) {}
+    })();
+  </script>
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-BSD4F03SQ2"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
     gtag('js', new Date());
-    gtag('config', 'G-BSD4F03SQ2');
+    gtag('config', 'G-BSD4F03SQ2', {
+      page_location: window.__FP_CLEAN_PAGE_LOCATION__ || (window.location.origin + window.location.pathname),
+      page_referrer: ''
+    });
   </script>
   <script type="text/javascript">
-    (function(c,l,a,r,i,t,y){
-      c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-      t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-      y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "ztr2tyy2dp");
+    if (!window.__FP_INCOMING_SHARE__) {
+      (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+      })(window, document, "clarity", "script", "ztr2tyy2dp");
+    }
   </script>
 </head>
 <body>
@@ -97,7 +137,7 @@
     </header>
 
     <!-- ==================== 视图 1：从上到下线性计算主流程 ==================== -->
-    <main class="view-pane active" id="pane-calc">
+    <main class="view-pane active" id="pane-calc" data-clarity-mask="true">
       <div class="controls-stack">
 
         <!-- 阶段一：极简悬念开场卡 + 收起式辅助工具栏（默认折叠，不抢 01~06 视线） -->
@@ -635,6 +675,7 @@
               <div class="feedback-head-actions">
                 <button type="button" class="feedback-link-btn" id="btn-undo-tune" data-i18n="fb_undo" style="display:none;">撤销上一步</button>
                 <button type="button" class="feedback-link-btn" id="btn-save-snapshot" data-i18n="btn_save_snapshot">存为进度快照</button>
+                <button type="button" class="feedback-link-btn" id="btn-result-share-calc" data-i18n="btn_share_calc">分享这份测算</button>
                 <button type="button" class="feedback-link-btn" id="btn-jump-ab-compare" data-i18n="btn_jump_ab">A/B 人生对比 →</button>
                 <button type="button" class="feedback-link-btn" id="btn-jump-city-compare" data-i18n="btn_jump_cities">对比全国 112 城能躺几年 →</button>
               </div>
@@ -668,7 +709,7 @@
     </main>
 
     <!-- ==================== 视图 2：A/B 人生方案同屏对比 + 自由进度快照 ==================== -->
-    <section class="view-pane" id="pane-compare">
+    <section class="view-pane" id="pane-compare" data-clarity-mask="true">
       <div class="section-card">
         <div class="section-card-head">
           <div>
@@ -801,7 +842,7 @@
     </section>
 
     <!-- ==================== 视图 2：段位天梯与全球 112 城躺平速查 ==================== -->
-    <section class="view-pane" id="pane-optimize">
+    <section class="view-pane" id="pane-optimize" data-clarity-mask="true">
 
       <div class="section-card">
         <div class="section-card-head">
@@ -886,7 +927,7 @@
   </div>
 
   <!-- ==================== 弹窗 3：三套专业平面海报引擎（自由日报 / 典藏集换卡 / 留白朱印签） ==================== -->
-  <div class="modal-overlay" id="modal-receipt" role="dialog" aria-modal="true">
+  <div class="modal-overlay" id="modal-receipt" role="dialog" aria-modal="true" data-clarity-mask="true">
     <div class="sheet-dialog" style="max-width:500px;">
       <button type="button" class="sheet-close" id="btn-close-receipt" aria-label="关闭">×</button>
 
@@ -917,14 +958,89 @@
       <!-- 海报预览区 -->
       <div id="receipt-render-area"></div>
 
+      <!-- 当前二维码隐私状态条 -->
+      <div class="poster-qr-mode-bar" id="poster-qr-mode-bar">
+        <span class="poster-qr-mode-text" id="poster-qr-mode-text">当前海报二维码：仅分享工具首页（https://ziyouce.com/，不含任何测算数字）</span>
+        <button type="button" class="poster-qr-reset-btn" id="btn-reset-poster-qr-tool" style="display:none;">切回仅分享工具</button>
+      </div>
+
       <!-- 分享与引流闭环动作栏 -->
-      <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:8px;">
-        <button type="button" class="btn-pill dark" id="btn-download-poster-png" style="height:42px;font-size:13px;">
+      <div class="poster-action-grid">
+        <button type="button" class="btn-pill dark" id="btn-download-poster-png" data-i18n="btn_dl_poster" style="height:42px;font-size:13px;">
           保存高清海报图 (PNG)
         </button>
-        <button type="button" class="btn-pill" id="btn-copy-share-link" style="height:42px;font-size:13px;">
-          复制分享链接与口令
+        <button type="button" class="btn-pill" id="btn-copy-share-link" data-i18n="btn_copy_tool" style="height:42px;font-size:13px;">
+          复制工具链接
         </button>
+      </div>
+      <button type="button" class="btn-pill poster-share-calc-btn" id="btn-open-share-calc" data-i18n="btn_share_calc_detail">
+        分享这份测算（自定义公开字段）
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗 4：主动分享这份测算（字段清单 + 复现诚实提示） ==================== -->
+  <div class="modal-overlay" id="modal-share-calc" role="dialog" aria-modal="true" data-clarity-mask="true">
+    <div class="sheet-dialog" style="max-width:520px;">
+      <button type="button" class="sheet-close" id="btn-close-share-calc" aria-label="关闭">×</button>
+      <div class="share-calc-header">
+        <h3>分享这份测算</h3>
+        <p>默认工具链接（<code>https://ziyouce.com/</code>）不带任何个人参数。只有当你在这里勾选并确认后，才会生成附带选定字段的专属链接与二维码；海报上已隐藏的字段默认不带出去。</p>
+      </div>
+
+      <div class="share-fields-list" id="share-calc-fields-list">
+        <label class="share-field-card" for="chk-share-plan">
+          <input type="checkbox" id="chk-share-plan" class="share-field-check" />
+          <div class="share-field-body">
+            <div class="share-field-top">
+              <span class="share-field-title">生活开支与账本方案</span>
+              <span class="share-field-badge" id="badge-share-plan"></span>
+            </div>
+            <div class="share-field-val tabular-nums" id="val-share-plan"></div>
+          </div>
+        </label>
+
+        <label class="share-field-card" for="chk-share-meta">
+          <input type="checkbox" id="chk-share-meta" class="share-field-check" />
+          <div class="share-field-body">
+            <div class="share-field-top">
+              <span class="share-field-title">城市与年龄预期</span>
+              <span class="share-field-badge" id="badge-share-meta"></span>
+            </div>
+            <div class="share-field-val tabular-nums" id="val-share-meta"></div>
+          </div>
+        </label>
+
+        <label class="share-field-card" for="chk-share-savings">
+          <input type="checkbox" id="chk-share-savings" class="share-field-check" />
+          <div class="share-field-body">
+            <div class="share-field-top">
+              <span class="share-field-title">当前存款本金</span>
+              <span class="share-field-badge" id="badge-share-savings"></span>
+            </div>
+            <div class="share-field-val tabular-nums" id="val-share-savings"></div>
+          </div>
+        </label>
+      </div>
+
+      <div class="share-disclosure-box tabular-nums" id="share-calc-disclosure"></div>
+
+      <button type="button" class="btn-pill dark" id="btn-generate-calc-share" style="width:100%;height:42px;font-size:13.5px;">
+        确认以上字段，生成分享链接与二维码
+      </button>
+
+      <div class="share-calc-output" id="share-calc-output" style="display:none;">
+        <div class="share-calc-result-row">
+          <div class="share-calc-qr-box" id="share-calc-qr-box" aria-label="专属测算二维码"></div>
+          <div class="share-calc-url-col">
+            <div class="share-calc-url-label">专属测算链接（仅含上方已确认字段）</div>
+            <textarea id="share-calc-url-preview" class="share-calc-url-preview" readonly rows="3" aria-label="专属测算链接"></textarea>
+          </div>
+        </div>
+        <div class="share-calc-output-actions">
+          <button type="button" class="btn-pill dark" id="btn-copy-calc-share-url" style="height:40px;font-size:13px;">复制测算链接</button>
+          <button type="button" class="btn-pill" id="btn-apply-calc-qr-to-poster" style="height:40px;font-size:13px;">写入当前海报二维码</button>
+        </div>
       </div>
     </div>
   </div>
@@ -932,10 +1048,10 @@
   <script src="js/data.js?v=20261215v17"></script>
   <script src="js/calculator.js?v=20261215v17"></script>
   <script src="js/qrcode.js?v=20261215v17"></script>
-  <script src="js/i18n.js?v=20261216v24"></script>
+  <script src="js/i18n.js?v=20261216v25"></script>
   <script src="js/vendor/motion-kit.min.js?v=20261215v17"></script>
   <script src="js/motion-ui.js?v=20261215v18"></script>
-  <script src="js/app.js?v=20261216v24"></script>
+  <script src="js/app.js?v=20261216v25"></script>
   <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "37e6e827b6b242d384cb262de7d33baa"}'></script>
 </body>
 </html>

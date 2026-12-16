@@ -12,7 +12,7 @@
 window.FREEDOM_SHARE_CONFIG = {
   brandName: "自由标价器",
   searchKeyword: "自由标价器",
-  productionUrl: "https://ziyouce.com/", // 主域名：导出海报二维码与分享链接永久指向正式站
+  productionUrl: "https://ziyouce.com/", // 主域名：导出海报二维码与工具分享链接永久指向正式站
   miniProgramAppId: "", // 预留微信小程序 AppID 接口口子
   miniProgramPath: "/pages/index/index",
   appUniversalLink: "", // 预留 App Universal Link 接口口子
@@ -22,19 +22,149 @@ window.FREEDOM_SHARE_CONFIG = {
     }
     return window.location.origin + window.location.pathname;
   },
-  getCompactShareUrl(state) {
+  getToolUrl() {
+    return this.getBaseUrl();
+  },
+  getDefaultCalcShareSelection(state) {
+    const opts = (state && state.posterOptions) || {};
+    return {
+      includePlan: opts.showTarget !== false,
+      includeMeta: opts.showMeta !== false,
+      includeSavings: Boolean(opts.showSavings)
+    };
+  },
+  analyzeCalcShareSelection(state, selection) {
+    const s = state || {};
+    const sel = selection || this.getDefaultCalcShareSelection(s);
+    const includePlan = Boolean(sel.includePlan);
+    const includeMeta = Boolean(sel.includeMeta);
+    const includeSavings = Boolean(sel.includeSavings);
+
+    const housingMode = s.housingMode || "buy";
+    const formulaMode = s.formulaMode || "xiaolin_480";
+    const requiresMetaForTarget = housingMode === "rent" || formulaMode === "die_with_zero";
+    const canReproduceTarget = includePlan && (includeMeta || !requiresMetaForTarget);
+    const canReproduceRunway = includePlan && includeSavings && (includeMeta || !requiresMetaForTarget);
+    const canShare = canReproduceTarget;
+
+    let cityLabel = "跳过城市（仅自定义金额）";
+    if (s.customCityName && s.customCityName.trim()) {
+      cityLabel = s.customCityName.trim();
+    } else if (!s.isCitySkipped) {
+      if (window.FreedomCalculator && typeof window.FreedomCalculator.findCity === "function") {
+        cityLabel = window.FreedomCalculator.findCity(s.groupId, s.cityId).city.name;
+      } else {
+        cityLabel = s.cityId || "chengdu";
+      }
+    }
+
+    let housingDesc = "自有已付清住房";
+    if (housingMode === "buy") {
+      housingDesc = `购房/还清 ${Number(s.housePriceWan ?? 0)} 万`;
+    } else if (housingMode === "rent") {
+      housingDesc = `长期租房 ¥${Number(s.monthlyRent ?? 0).toLocaleString()}/月`;
+    }
+    const hhLabel = s.householdType === "couple" ? "2人/家庭" : "1人";
+    const childCount = Number(s.childCount ?? 0);
+    const childDesc =
+      childCount > 0
+        ? `${childCount}个孩子（教育 ${Number(s.childCostWan ?? 0)}万${Number(s.childMarriageWan ?? 0) > 0 ? `+婚嫁${Number(s.childMarriageWan)}万` : ""}）`
+        : "0个孩子";
+    const formulaDesc =
+      formulaMode === "die_with_zero"
+        ? "花光本金模式"
+        : formulaMode === "rule_300"
+        ? "300倍4%法则"
+        : formulaMode === "custom"
+        ? `自定义(${Number(s.customNominalReturn ?? 4.5)}%-${Number(s.customInflation ?? 2.0)}%)`
+        : "480倍永续";
+
+    const planSummary = `${hhLabel} · 月支 ¥${Number(s.monthlyExpense ?? 0).toLocaleString()} · ${housingDesc} · ${childDesc} · 医疗 ${Number(s.medicalReserveWan ?? 40)} 万 · ${formulaDesc}`;
+    const ageVal = Number(s.currentAge ?? 35);
+    const lifeVal = Number(s.lifeExpectancy ?? 85);
+    const metaSummary = `${cityLabel} · ${ageVal} 岁 → 预期 ${lifeVal} 岁`;
+    const savingsSummary = `当前存款 ¥${Number(s.currentSavingsWan ?? 0)} 万`;
+
+    const visibleFields = [];
+    const excludedFields = [];
+    if (includePlan) visibleFields.push(`生活开支与账本方案（${planSummary}）`);
+    else excludedFields.push("生活开支与账本方案（月支出、住房、子女、医疗、收益模式）");
+
+    if (includeMeta) visibleFields.push(`城市与年龄预期（${metaSummary}）`);
+    else excludedFields.push("城市名称、当前年龄与预期寿命");
+
+    if (includeSavings) visibleFields.push(`当前存款本金（${savingsSummary}）`);
+    else excludedFields.push("当前存款本金（具体存款额）");
+
+    let statusLevel = "full";
+    let statusTitle = "可完整复现当前测算";
+    let statusDesc = "对方打开链接后可还原目标本金与可躺平年数。";
+
+    if (!includePlan) {
+      statusLevel = "blocked";
+      statusTitle = "无法复现测算：缺少生活开支与账本方案";
+      statusDesc = "你隐藏或取消了核心账本参数，接收方无法算出目标金额。我们不会悄悄补填隐藏字段；请勾选上方「生活开支与账本方案」，或改用「复制工具链接」。";
+    } else if (!includeMeta && requiresMetaForTarget) {
+      statusLevel = "blocked";
+      statusTitle = "无法完整复现当前测算：缺少当前年龄与预期寿命";
+      statusDesc = `你当前使用「${housingMode === "rent" ? "长期租房按余生月数计算" : "预期寿命花光本金模式"}」，目标金额依赖年龄与寿命跨度。因你隐藏了城市与年龄字段，系统不会悄悄写入链接；请勾选「城市与年龄预期」，或改用干净工具链接。`;
+    } else if (!includeSavings && !includeMeta) {
+      statusLevel = "partial";
+      statusTitle = "部分复现：可算自由标价，不暴露你的城市、年龄与存款";
+      statusDesc = "接收方仅看到生活开支基准与总标价（页面城市按跳过显示），看不到你的存款与年龄，可自己填写存款测能躺平几年。";
+    } else if (!includeSavings) {
+      statusLevel = "partial";
+      statusTitle = "仅复现「自由标价」与生活方案（不带入你的存款）";
+      statusDesc = "因你的存款字段处于隐藏/未勾选状态，接收方打开后存款显示为 0 需自行填写，无法看到你的存款额与真实可躺平年数。";
+    } else if (!includeMeta) {
+      statusLevel = "partial";
+      statusTitle = "可复现目标与可躺平年数（已脱敏城市与年龄）";
+      statusDesc = "链接不会携带你的城市与年龄，接收方将基于脱敏坐标查看方案与本金可躺平年数。";
+    }
+
+    return {
+      includePlan,
+      includeMeta,
+      includeSavings,
+      requiresMetaForTarget,
+      canShare,
+      canReproduceTarget,
+      canReproduceRunway,
+      planSummary,
+      metaSummary,
+      savingsSummary,
+      visibleFields,
+      excludedFields,
+      statusLevel,
+      statusTitle,
+      statusDesc
+    };
+  },
+  buildCalcShareUrl(state, selection) {
+    const analysis = this.analyzeCalcShareSelection(state, selection);
+    if (!analysis.canShare) return "";
+
     const base = this.getBaseUrl();
     const params = new URLSearchParams();
-    if (state.customCityName && state.customCityName.trim()) {
-      params.set("cn", state.customCityName.trim());
-      if (state.cityId) params.set("c", state.cityId);
-    } else if (state.isCitySkipped) {
-      params.set("skip", "1");
-    } else if (state.cityId) {
-      params.set("c", state.cityId);
+    params.set("v", "2");
+
+    if (analysis.includeMeta) {
+      if (state.customCityName && state.customCityName.trim()) {
+        params.set("cn", state.customCityName.trim());
+        if (state.cityId) params.set("c", state.cityId);
+      } else if (state.isCitySkipped) {
+        params.set("skip", "1");
+      } else if (state.cityId) {
+        params.set("c", state.cityId);
+      }
+      params.set("age", state.currentAge ?? 35);
+      params.set("life", state.lifeExpectancy ?? 85);
     }
+
     if (state.householdType === "couple") params.set("hh", "couple");
-    if (state.coreMode === "runway") params.set("m", "runway");
+    const allowRunwayMode = analysis.includeSavings && state.coreMode === "runway";
+    if (allowRunwayMode) params.set("m", "runway");
+
     if (state.formulaMode && state.formulaMode !== "xiaolin_480") {
       params.set("fm", state.formulaMode);
       if (state.formulaMode === "custom") {
@@ -44,7 +174,7 @@ window.FREEDOM_SHARE_CONFIG = {
     }
     params.set("exp", state.monthlyExpense ?? 8000);
     params.set("hm", state.housingMode || "buy");
-    if (state.housingMode === "buy") params.set("hp", state.housePriceWan ?? 0);
+    if ((state.housingMode || "buy") === "buy") params.set("hp", state.housePriceWan ?? 0);
     if (state.housingMode === "rent") {
       params.set("rt", state.monthlyRent ?? 0);
       if (state.rentCalcMode === "invest") params.set("rm", "invest");
@@ -55,30 +185,15 @@ window.FREEDOM_SHARE_CONFIG = {
       params.set("ce", state.childCostWan ?? 0);
       if ((state.childMarriageWan ?? 0) > 0) params.set("cm", state.childMarriageWan);
     }
-    if (state.medicalReserveWan !== 40) params.set("med", state.medicalReserveWan ?? 0);
-    if (state.currentAge !== 35) params.set("age", state.currentAge);
-    if (state.lifeExpectancy !== 85) params.set("life", state.lifeExpectancy);
-    params.set("sav", state.currentSavingsWan ?? 0);
-    return `${base}?${params.toString()}`;
-  },
-  getShareUrl(state) {
-    const base = this.getBaseUrl();
-    const params = new URLSearchParams({
-      c: state.cityId || "chengdu",
-      g: state.groupId || "cn_new_tier1",
-      exp: state.monthlyExpense || 8000,
-      hm: state.housingMode || "buy",
-      hp: state.housePriceWan || 200,
-      rt: state.monthlyRent || 3000,
-      cc: state.childCount || 0,
-      ce: state.childCostWan || 62,
-      cm: state.childMarriageWan || 0,
-      med: state.medicalReserveWan || 40,
-      age: state.currentAge || 35,
-      life: state.lifeExpectancy || 85,
-      sav: state.currentSavingsWan || 80
-    });
-    return `${base}?${params.toString()}`;
+    if ((state.medicalReserveWan ?? 40) !== 40) {
+      params.set("med", state.medicalReserveWan ?? 0);
+    }
+
+    if (analysis.includeSavings) {
+      params.set("sav", state.currentSavingsWan ?? 0);
+    }
+
+    return `${base}#share=${params.toString()}`;
   }
 };
 
@@ -143,6 +258,10 @@ window.FREEDOM_SHARE_CONFIG = {
   let activeDrawer = ""; // "" | "city" | "persona"
   const TAB_ORDER = ["calc", "compare", "optimize", "reports"];
   let currentTab = "calc";
+  let posterQrMode = "tool"; // "tool" | "calc"
+  let posterCustomQrUrl = "";
+  let shareCalcSelection = null;
+  let generatedCalcShareUrl = "";
   const SNAPSHOT_KEY = "freedom_pricer_snapshots_v1";
   let snapshots = [];
   let abState = {
@@ -180,7 +299,25 @@ window.FREEDOM_SHARE_CONFIG = {
     caretEl.classList.toggle("is-open", Boolean(isOpen));
   }
 
+  function resetPosterQrToTool(silent = true) {
+    const wasCalc = posterQrMode === "calc";
+    posterQrMode = "tool";
+    posterCustomQrUrl = "";
+    if (!silent && wasCalc) {
+      showToast("海报显隐项已变更，海报二维码已自动切回「仅分享工具」");
+    }
+  }
+
+  function getActivePosterQrUrl() {
+    if (posterQrMode === "calc" && posterCustomQrUrl) {
+      return posterCustomQrUrl;
+    }
+    return window.FREEDOM_SHARE_CONFIG.getToolUrl();
+  }
+
   function markDirtyIfCalculated() {
+    resetPosterQrToTool(true);
+    generatedCalcShareUrl = "";
     if (state.isCalculated) {
       isDirty = true;
     }
@@ -299,6 +436,8 @@ window.FREEDOM_SHARE_CONFIG = {
 
   function resetStateToDefault() {
     clearCalcAnimation();
+    resetPosterQrToTool(true);
+    generatedCalcShareUrl = "";
     prevStateSnapshot = null;
     feedbackMode = "";
     prevFeedbackMode = "";
@@ -420,10 +559,18 @@ window.FREEDOM_SHARE_CONFIG = {
     }
   }
 
+  const GA_SAFE_KEYS = new Set(["coreMode", "posterStyle", "shareMode", "isPerpetual"]);
+
   function trackTelemetryEvent(type, extra = {}) {
     try {
       if (typeof window.gtag === "function") {
-        window.gtag("event", `fp_${type}`, extra);
+        const gaExtra = {};
+        Object.keys(extra || {}).forEach((k) => {
+          if (GA_SAFE_KEYS.has(k) && extra[k] !== undefined && extra[k] !== null) {
+            gaExtra[k] = extra[k];
+          }
+        });
+        window.gtag("event", `fp_${type}`, gaExtra);
       }
       if (typeof fetch !== "function" || (window.location.protocol !== "http:" && window.location.protocol !== "https:")) {
         return;
@@ -522,7 +669,8 @@ window.FREEDOM_SHARE_CONFIG = {
 
   function init() {
     loadStateFromStorage();
-    const loadedFromShare = loadStateFromUrlParams();
+    const shareInfo = loadStateFromUrlParams();
+    const loadedFromShare = Boolean(shareInfo && shareInfo.loaded);
     renderPersonas();
     renderCityDropdowns();
     renderCompareCitySelect();
@@ -555,7 +703,11 @@ window.FREEDOM_SHARE_CONFIG = {
     if (loadedFromShare) {
       lastRevealedTargetWan = lastResult ? lastResult.totalWan : 0;
       lastRevealedRunwayYears = lastResult ? lastResult.runway.investYears : 0;
-      showToast("已载入分享方案，下方可直接查看结果与微调");
+      showToast(
+        shareInfo.hasSavings
+          ? "已载入分享方案，下方可直接查看结果与微调"
+          : "已载入分享的生活方案（未附带对方存款，填写自己的存款即可测算可躺平年数）"
+      );
       setTimeout(() => {
         document.getElementById("result-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 160);
@@ -565,25 +717,48 @@ window.FREEDOM_SHARE_CONFIG = {
     }
   }
 
-  // 解析分享链接参数还原配置（优先级高于 localStorage，且直接揭晓分享方案结果）
+  // 解析分享链接参数还原配置（优先读取 head 剥离前的缓存或 #share=，优先级高于 localStorage，且绝不伪造未分享的隐私字段）
   function loadStateFromUrlParams() {
     try {
-      const sp = new URLSearchParams(window.location.search);
-      if (!sp.has("exp") && !sp.has("sav") && !sp.has("c") && !sp.has("skip") && !sp.has("cn")) {
-        return false;
+      let rawParamStr = "";
+      if (window.__FP_INCOMING_SHARE__ && typeof window.__FP_INCOMING_SHARE__.raw === "string") {
+        rawParamStr = window.__FP_INCOMING_SHARE__.raw;
+        window.__FP_INCOMING_SHARE__ = null;
+      } else if (window.location.hash && window.location.hash.startsWith("#share=") && window.location.hash.length > 7) {
+        rawParamStr = window.location.hash.slice(7);
+      } else if (window.location.search) {
+        rawParamStr = window.location.search.replace(/^\?/, "");
       }
+
+      if (!rawParamStr) return { loaded: false };
+
+      const sp = new URLSearchParams(rawParamStr);
+      if (!sp.has("exp") && !sp.has("sav") && !sp.has("c") && !sp.has("skip") && !sp.has("cn") && !sp.has("v")) {
+        return { loaded: false };
+      }
+
+      try {
+        const lang = new URLSearchParams(window.location.search).get("lang");
+        const cleanSearch = lang === "en" || lang === "zh" ? `?lang=${lang}` : "";
+        const cleanRel = `${window.location.pathname || "/"}${cleanSearch}`;
+        if (window.history && window.history.replaceState && (window.location.hash || (window.location.search && window.location.search !== cleanSearch))) {
+          window.history.replaceState(null, "", cleanRel);
+        }
+      } catch (_) {}
 
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       state.isCalculated = true;
       const parseNum = (v, fallback) =>
         v !== null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : fallback;
 
+      const hasMeta = sp.has("c") || sp.has("cn") || sp.has("age") || sp.has("life") || sp.has("skip");
       if (sp.get("cn")) {
         state.customCityName = sp.get("cn").slice(0, 24);
       }
 
-      if (sp.get("skip") === "1") {
+      if (sp.get("skip") === "1" || (!sp.has("c") && !sp.has("cn"))) {
         state.isCitySkipped = true;
+        if (!sp.get("cn")) state.customCityName = "";
       } else if (sp.get("c")) {
         const found = CALC.findCity(sp.get("g") || "", sp.get("c"));
         state.groupId = found.group.id;
@@ -594,9 +769,6 @@ window.FREEDOM_SHARE_CONFIG = {
       if (sp.get("hh") === "couple") {
         state.householdType = "couple";
       }
-
-      const mode = sp.get("m");
-      if (mode === "target" || mode === "runway") state.coreMode = mode;
 
       const fmode = sp.get("fm");
       if (["xiaolin_480", "rule_300", "die_with_zero", "custom"].includes(fmode)) {
@@ -644,11 +816,20 @@ window.FREEDOM_SHARE_CONFIG = {
         state.lifeExpectancy = Math.min(130, state.currentAge + 1);
       }
 
-      if (sp.has("sav")) state.currentSavingsWan = Math.max(0, parseNum(sp.get("sav"), 0));
+      const hasSavings = sp.has("sav");
+      if (hasSavings) {
+        state.currentSavingsWan = Math.max(0, parseNum(sp.get("sav"), 0));
+        const mode = sp.get("m");
+        if (mode === "target" || mode === "runway") state.coreMode = mode;
+      } else {
+        state.currentSavingsWan = 0;
+        state.coreMode = "target";
+      }
+
       state.activePersona = "";
-      return true;
+      return { loaded: true, hasSavings, hasMeta };
     } catch (_) {
-      return false;
+      return { loaded: false };
     }
   }
 
@@ -2243,14 +2424,36 @@ window.FREEDOM_SHARE_CONFIG = {
       ? `${res.currentAge}岁 · ${state.isCitySkipped ? "自由坐标" : res.displayCityName}`
       : "2026 人生自由签";
 
-    const qrSvg = buildQrSvgHtml(window.FREEDOM_SHARE_CONFIG.getCompactShareUrl(state));
+    const qrUrl = getActivePosterQrUrl();
+    const isCalcQr = posterQrMode === "calc" && Boolean(posterCustomQrUrl);
+    const qrSvg = buildQrSvgHtml(qrUrl);
+    const qrTitleText = isCalcQr
+      ? "扫码查看这份测算方案 · 自由标价器"
+      : "搜「自由标价器」或扫码 · 自己测一测能躺平多少年";
+    const qrSubText = isCalcQr
+      ? "已附带发送方主动确认公开的测算参数"
+      : "https://ziyouce.com · 打开即自测，不含个人测算数据";
+
+    const modeBar = document.getElementById("poster-qr-mode-bar");
+    const modeTextEl = document.getElementById("poster-qr-mode-text");
+    const modeResetBtn = document.getElementById("btn-reset-poster-qr-tool");
+    if (modeBar) modeBar.classList.toggle("is-calc", isCalcQr);
+    if (modeTextEl) {
+      modeTextEl.textContent = isCalcQr
+        ? "当前海报二维码：已附带测算参数（仅含你确认公开的字段，切换海报显隐会自动切回工具首页）"
+        : `当前海报二维码：仅分享工具首页（${window.FREEDOM_SHARE_CONFIG.getToolUrl()}，不含任何测算数字）`;
+    }
+    if (modeResetBtn) {
+      modeResetBtn.style.display = isCalcQr ? "inline-flex" : "none";
+    }
+
     const qrFooterHtml = `
       <div class="poster-referral-footer">
         <div class="poster-ref-text">
-          <span class="poster-ref-title">搜「自由标价器」或扫码测测你能躺平多少年</span>
-          <span class="poster-ref-sub">财富自由需要多少钱 · 全球 112 城与个人躺平计算器</span>
+          <span class="poster-ref-title">${qrTitleText}</span>
+          <span class="poster-ref-sub">${qrSubText}</span>
         </div>
-        <div class="poster-qr-box" title="扫码直达自由标价器">
+        <div class="poster-qr-box" title="${isCalcQr ? "扫码复现确认公开的测算方案" : "扫码直达自由标价器工具首页"}">
           ${qrSvg}
         </div>
       </div>
@@ -2376,9 +2579,114 @@ window.FREEDOM_SHARE_CONFIG = {
       runCalculateAnimation();
       return;
     }
+    resetPosterQrToTool(true);
     renderPosterModalContent();
     openModalSafe(document.getElementById("modal-receipt"));
     trackTelemetryEvent("open_poster", { posterStyle: state.posterStyle });
+  }
+
+  function renderShareCalcModal() {
+    if (!lastResult) return;
+    if (!shareCalcSelection) {
+      shareCalcSelection = window.FREEDOM_SHARE_CONFIG.getDefaultCalcShareSelection(state);
+    }
+    const analysis = window.FREEDOM_SHARE_CONFIG.analyzeCalcShareSelection(state, shareCalcSelection);
+    const opts = state.posterOptions || {};
+
+    const chkPlan = document.getElementById("chk-share-plan");
+    const chkMeta = document.getElementById("chk-share-meta");
+    const chkSavings = document.getElementById("chk-share-savings");
+    if (chkPlan) chkPlan.checked = analysis.includePlan;
+    if (chkMeta) chkMeta.checked = analysis.includeMeta;
+    if (chkSavings) chkSavings.checked = analysis.includeSavings;
+
+    const badgePlan = document.getElementById("badge-share-plan");
+    const badgeMeta = document.getElementById("badge-share-meta");
+    const badgeSavings = document.getElementById("badge-share-savings");
+
+    if (badgePlan) {
+      const hiddenOnPoster = !opts.showTarget;
+      badgePlan.textContent = hiddenOnPoster ? "海报已隐藏 · 默认不带" : "海报已显示";
+      badgePlan.classList.toggle("is-hidden-tag", hiddenOnPoster);
+    }
+    if (badgeMeta) {
+      const hiddenOnPoster = !opts.showMeta;
+      badgeMeta.textContent = hiddenOnPoster ? "海报已隐藏 · 默认不带" : "海报已显示";
+      badgeMeta.classList.toggle("is-hidden-tag", hiddenOnPoster);
+    }
+    if (badgeSavings) {
+      const hiddenOnPoster = !opts.showSavings;
+      badgeSavings.textContent = hiddenOnPoster ? "海报已隐藏 · 默认不带" : "海报已显示";
+      badgeSavings.classList.toggle("is-hidden-tag", hiddenOnPoster);
+    }
+
+    const valPlan = document.getElementById("val-share-plan");
+    const valMeta = document.getElementById("val-share-meta");
+    const valSavings = document.getElementById("val-share-savings");
+    if (valPlan) valPlan.textContent = analysis.planSummary;
+    if (valMeta) valMeta.textContent = analysis.metaSummary;
+    if (valSavings) valSavings.textContent = analysis.savingsSummary;
+
+    chkPlan?.closest(".share-field-card")?.classList.toggle("is-checked", analysis.includePlan);
+    chkMeta?.closest(".share-field-card")?.classList.toggle("is-checked", analysis.includeMeta);
+    chkSavings?.closest(".share-field-card")?.classList.toggle("is-checked", analysis.includeSavings);
+
+    const disclosureEl = document.getElementById("share-calc-disclosure");
+    if (disclosureEl) {
+      disclosureEl.classList.toggle("is-blocked", !analysis.canShare);
+      const visibleHtml =
+        analysis.visibleFields.length > 0
+          ? analysis.visibleFields.map((item) => `<li>${item}</li>`).join("")
+          : "<li>无（当前不会写入任何测算字段）</li>";
+      const excludedHtml =
+        analysis.excludedFields.length > 0
+          ? `<div style="margin-top:6px;font-weight:700;">不会带出（接收方看不到）：</div><ul class="share-disclosure-list">${analysis.excludedFields
+              .map((item) => `<li>${item}</li>`)
+              .join("")}</ul>`
+          : "";
+      disclosureEl.innerHTML = `
+        <div class="share-disclosure-title">${analysis.statusTitle}</div>
+        <div>${analysis.statusDesc}</div>
+        <div style="margin-top:6px;font-weight:700;">接收方将在链接/页面看到：</div>
+        <ul class="share-disclosure-list">${visibleHtml}</ul>
+        ${excludedHtml}
+      `;
+    }
+
+    const genBtn = document.getElementById("btn-generate-calc-share");
+    if (genBtn) {
+      genBtn.disabled = !analysis.canShare;
+      genBtn.textContent = analysis.canShare
+        ? "确认以上字段，生成分享链接与二维码"
+        : "缺少复现所需字段 · 无法生成测算链接";
+    }
+
+    const outputEl = document.getElementById("share-calc-output");
+    const qrBox = document.getElementById("share-calc-qr-box");
+    const urlPreview = document.getElementById("share-calc-url-preview");
+    if (outputEl && qrBox && urlPreview) {
+      if (generatedCalcShareUrl && analysis.canShare) {
+        outputEl.style.display = "block";
+        urlPreview.value = generatedCalcShareUrl;
+        qrBox.innerHTML = buildQrSvgHtml(generatedCalcShareUrl);
+      } else {
+        outputEl.style.display = "none";
+        urlPreview.value = "";
+        qrBox.innerHTML = "";
+      }
+    }
+  }
+
+  function openShareCalcModal() {
+    if (!lastResult) return;
+    if (!state.isCalculated) {
+      runCalculateAnimation({ noScroll: true });
+    }
+    shareCalcSelection = window.FREEDOM_SHARE_CONFIG.getDefaultCalcShareSelection(state);
+    generatedCalcShareUrl = "";
+    renderShareCalcModal();
+    closeModalSafe(document.getElementById("modal-receipt"));
+    openModalSafe(document.getElementById("modal-share-calc"));
   }
 
   // Canvas 通用工具：自动换行拆分
@@ -2409,18 +2717,26 @@ window.FREEDOM_SHARE_CONFIG = {
     ctx.closePath();
   }
 
-  // Canvas 通用工具：绘制底部真实可扫二维码与引流区
-  function drawCanvasQrFooter(ctx, xStart, yStart, width, textColor, subColor, qrUrl) {
+  // Canvas 通用工具：绘制底部真实可扫二维码与引流区（默认与 SVG 预览同源，严格仅指向工具首页）
+  function drawCanvasQrFooter(ctx, xStart, yStart, width, textColor, subColor, qrUrl, isCalcQr = false) {
     ctx.fillStyle = textColor;
     ctx.fillRect(xStart, yStart, width, 3);
 
     ctx.fillStyle = textColor;
     ctx.font = `900 24px ${CANVAS_SANS}`;
-    ctx.fillText("搜「自由标价器」或扫码 · 测测你能躺平多少年", xStart, yStart + 52);
+    ctx.fillText(
+      isCalcQr ? "扫码查看这份测算方案 · 自由标价器" : "搜「自由标价器」或扫码 · 自己测一测能躺平多少年",
+      xStart,
+      yStart + 52
+    );
 
     ctx.fillStyle = subColor;
     ctx.font = `500 19px ${CANVAS_SANS}`;
-    ctx.fillText("财富自由需要多少钱 · 全球 112 城与个人躺平计算器", xStart, yStart + 88);
+    ctx.fillText(
+      isCalcQr ? "已附带发送方主动确认公开的测算参数" : "ziyouce.com · 打开即自测，不含个人测算数据",
+      xStart,
+      yStart + 88
+    );
 
     // 标准 QR Code 绘制（加大尺寸与白边 Quiet Zone，扫码容错更高）
     const qrBox = 120;
@@ -2488,7 +2804,8 @@ window.FREEDOM_SHARE_CONFIG = {
     const metaText = opts.showMeta
       ? `${res.currentAge}岁 · ${state.isCitySkipped ? "自由坐标" : res.displayCityName}`
       : "2026 人生自由签";
-    const shareSeed = window.FREEDOM_SHARE_CONFIG.getCompactShareUrl(state);
+    const shareSeed = getActivePosterQrUrl();
+    const isCalcQr = posterQrMode === "calc" && Boolean(posterCustomQrUrl);
 
     const canvas = document.createElement("canvas");
     const W = 900;
@@ -2602,7 +2919,7 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.textAlign = "left";
 
       drawCanvasStatCards(ctx, statItems, 68, 830, W - 136);
-      drawCanvasQrFooter(ctx, 68, 995, W - 136, "#1D1B18", "#5C574F", shareSeed);
+      drawCanvasQrFooter(ctx, 68, 995, W - 136, "#1D1B18", "#5C574F", shareSeed, isCalcQr);
     } else if (state.posterStyle === "trading_card") {
       // ---------- 版式二：典藏集换卡 ----------
       const deskGrad = ctx.createRadialGradient(W * 0.5, H * 0.25, 40, W * 0.5, H * 0.25, 860);
@@ -2714,7 +3031,7 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.fill();
 
       drawCanvasStatCards(ctx, statItems, 96, 738, W - 192);
-      drawCanvasQrFooter(ctx, 96, 946, W - 192, "#181715", "#635F58", shareSeed);
+      drawCanvasQrFooter(ctx, 96, 946, W - 192, "#181715", "#635F58", shareSeed, isCalcQr);
     } else {
       // ---------- 版式三：留白朱印签（真·竖排古籍版式） ----------
       ctx.fillStyle = "#F8F6F0";
@@ -2796,7 +3113,7 @@ window.FREEDOM_SHARE_CONFIG = {
       ctx.textAlign = "left";
 
       drawCanvasStatCards(ctx, statItems, 68, 780, W - 136);
-      drawCanvasQrFooter(ctx, 68, 968, W - 136, "#181715", "#635F58", shareSeed);
+      drawCanvasQrFooter(ctx, 68, 968, W - 136, "#181715", "#635F58", shareSeed, isCalcQr);
     }
 
     trackTelemetryEvent("save_poster", { posterStyle: state.posterStyle });
@@ -3599,13 +3916,14 @@ window.FREEDOM_SHARE_CONFIG = {
       window.MotionUI?.crossfadeElement(document.getElementById("receipt-render-area"));
     });
 
-    // 海报显示项切换
+    // 海报显示项切换（切换显隐后自动切回仅工具二维码，防止已隐藏字段仍留在旧二维码内）
     document.getElementById("poster-toggle-chips").addEventListener("click", (e) => {
       const chip = e.target.closest("[data-ptoggle]");
       if (!chip) return;
       const key = chip.dataset.ptoggle;
       state.posterOptions[key] = !state.posterOptions[key];
       saveStateToStorage();
+      resetPosterQrToTool(false);
       renderPosterModalContent();
     });
 
@@ -3616,23 +3934,67 @@ window.FREEDOM_SHARE_CONFIG = {
       window.MotionUI?.crossfadeElement(document.getElementById("receipt-render-area"));
     });
 
+    // 默认只复制干净工具首页链接，绝不偷偷塞入测算参数
     document.getElementById("btn-copy-share-link").addEventListener("click", () => {
-      if (!lastResult) return;
-      const r = lastResult;
-      const rk = r.rankInfo;
-      const currentQuote = rk.roasts[state.roastIdx % rk.roasts.length];
-      const shareUrl = window.FREEDOM_SHARE_CONFIG.getCompactShareUrl(state);
-
-      const shareText = [
-        `「${currentQuote.headline}」`,
-        `我在【自由标价器】测出我的躺平段位是：${rk.runwayRank.level} ${rk.runwayRank.title}（击败全国 ${rk.beatRunwayPct}% 同龄人）`,
-        `戳链接测测你的存款能躺平多少年、财富自由需要多少钱：`,
-        shareUrl
-      ].join("\n");
-
+      const cleanToolUrl = window.FREEDOM_SHARE_CONFIG.getToolUrl();
       const btn = document.getElementById("btn-copy-share-link");
-      copyTextSafe(shareText, "已复制分享链接与口令", btn);
-      trackTelemetryEvent("share_link", { posterStyle: state.posterStyle });
+      copyTextSafe(cleanToolUrl, "已复制干净工具链接（不含测算数据）", btn);
+      trackTelemetryEvent("share_link", { shareMode: "tool", posterStyle: state.posterStyle });
+    });
+
+    document.getElementById("btn-reset-poster-qr-tool").addEventListener("click", () => {
+      resetPosterQrToTool(true);
+      renderPosterModalContent();
+      showToast("海报二维码已切回「仅分享工具」");
+    });
+
+    document.getElementById("btn-open-share-calc").addEventListener("click", openShareCalcModal);
+    document.getElementById("btn-result-share-calc").addEventListener("click", openShareCalcModal);
+
+    ["chk-share-plan", "chk-share-meta", "chk-share-savings"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        if (!shareCalcSelection) {
+          shareCalcSelection = window.FREEDOM_SHARE_CONFIG.getDefaultCalcShareSelection(state);
+        }
+        if (id === "chk-share-plan") shareCalcSelection.includePlan = el.checked;
+        if (id === "chk-share-meta") shareCalcSelection.includeMeta = el.checked;
+        if (id === "chk-share-savings") shareCalcSelection.includeSavings = el.checked;
+        generatedCalcShareUrl = "";
+        renderShareCalcModal();
+      });
+    });
+
+    document.getElementById("btn-generate-calc-share").addEventListener("click", () => {
+      if (!lastResult) return;
+      if (!shareCalcSelection) {
+        shareCalcSelection = window.FREEDOM_SHARE_CONFIG.getDefaultCalcShareSelection(state);
+      }
+      const nextUrl = window.FREEDOM_SHARE_CONFIG.buildCalcShareUrl(state, shareCalcSelection);
+      if (!nextUrl) {
+        showToast("当前勾选字段不足以复现测算，请补全必需项");
+        return;
+      }
+      generatedCalcShareUrl = nextUrl;
+      renderShareCalcModal();
+    });
+
+    document.getElementById("btn-copy-calc-share-url").addEventListener("click", () => {
+      if (!generatedCalcShareUrl) return;
+      const btn = document.getElementById("btn-copy-calc-share-url");
+      copyTextSafe(generatedCalcShareUrl, "已复制测算分享链接", btn);
+      trackTelemetryEvent("share_link", { shareMode: "calc" });
+    });
+
+    document.getElementById("btn-apply-calc-qr-to-poster").addEventListener("click", () => {
+      if (!generatedCalcShareUrl) return;
+      posterQrMode = "calc";
+      posterCustomQrUrl = generatedCalcShareUrl;
+      closeModalSafe(document.getElementById("modal-share-calc"));
+      renderPosterModalContent();
+      openModalSafe(document.getElementById("modal-receipt"));
+      showToast("已将当前测算链接写入海报二维码");
     });
 
     document.getElementById("btn-skip-city").addEventListener("click", () => {
@@ -3752,6 +4114,11 @@ window.FREEDOM_SHARE_CONFIG = {
 
       if (e.target.id === "btn-close-receipt" || e.target.id === "modal-receipt") {
         closeModalSafe(document.getElementById("modal-receipt"));
+        return;
+      }
+
+      if (e.target.id === "btn-close-share-calc" || e.target.id === "modal-share-calc") {
+        closeModalSafe(document.getElementById("modal-share-calc"));
         return;
       }
 

@@ -237,7 +237,9 @@
       opt_lever_title: "一键减负方案",
       rep_title: "2025–2026 官方统计公报与权威研究报告库",
       btn_dl_poster: "保存高清海报图 (PNG)",
-      btn_copy_share: "复制分享链接与口令"
+      btn_copy_tool: "复制工具链接",
+      btn_share_calc: "分享这份测算",
+      btn_share_calc_detail: "分享这份测算（自定义公开字段）"
     },
     en: {
       page_title: "Freedom Pricer · FIRE Number & Savings Runway Calculator (112 Global Cities)",
@@ -344,7 +346,9 @@
       opt_lever_title: "One-Click Cost-Reduction Levers",
       rep_title: "2025–2026 Official Statistical Bulletins & World Bank CPI Sources",
       btn_dl_poster: "Save HD Poster (PNG)",
-      btn_copy_share: "Copy Share Link & Summary"
+      btn_copy_tool: "Copy Clean Tool Link",
+      btn_share_calc: "Share This Estimate",
+      btn_share_calc_detail: "Share This Estimate (Choose Visible Fields)"
     }
   };
 
