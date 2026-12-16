@@ -51,7 +51,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/styles.css?v=20261215v19" />
+  <link rel="stylesheet" href="css/styles.css?v=20261216v24" />
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-BSD4F03SQ2"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -77,20 +77,22 @@
           <img src="assets/3d/coin.png" alt="" />
         </div>
         <div class="brand-titles">
-          <h1>自由标价器</h1>
-          <p>财富自由需要多少钱 / 现有存款能躺平多少年</p>
+          <h1 data-i18n="brand_title">自由标价器</h1>
+          <p data-i18n="brand_sub">财富自由需要多少钱 / 现有存款能躺平多少年</p>
         </div>
       </div>
 
       <nav class="nav-tabs" role="tablist" aria-label="功能导航">
-        <button type="button" class="nav-tab active" data-tab="calc">核心计算</button>
-        <button type="button" class="nav-tab" data-tab="optimize">段位与减负</button>
-        <button type="button" class="nav-tab" data-tab="reports">权威报告库</button>
+        <button type="button" class="nav-tab active" data-tab="calc" data-i18n="tab_calc">核心计算</button>
+        <button type="button" class="nav-tab" data-tab="compare" data-i18n="tab_compare">方案对比</button>
+        <button type="button" class="nav-tab" data-tab="optimize" data-i18n="tab_optimize">段位与减负</button>
+        <button type="button" class="nav-tab" data-tab="reports" data-i18n="tab_reports">权威报告库</button>
       </nav>
 
       <div class="header-actions">
-        <button type="button" class="btn-pill" id="btn-reset-state" title="清除本地保存的数值，恢复默认方案">重置默认</button>
-        <button type="button" class="btn-pill" id="btn-open-glossary">图解词典</button>
+        <button type="button" class="btn-pill" id="btn-lang-toggle" title="Switch Chinese / English">EN</button>
+        <button type="button" class="btn-pill" id="btn-reset-state" data-i18n="btn_reset" title="清除本地保存的数值，恢复默认方案">重置默认</button>
+        <button type="button" class="btn-pill" id="btn-open-glossary" data-i18n="btn_glossary">图解词典</button>
       </div>
     </header>
 
@@ -102,10 +104,10 @@
         <section class="intro-card is-mystery" id="intro-card">
           <div class="core-mode-switch" id="core-mode-switch" role="tablist">
             <button type="button" class="core-mode-btn active" data-cmode="target">
-              <span>财富自由需要多少钱</span>
+              <span data-i18n="mode_target">财富自由需要多少钱</span>
             </button>
             <button type="button" class="core-mode-btn" data-cmode="runway">
-              <span>现有存款能躺平多少年</span>
+              <span data-i18n="mode_runway">现有存款能躺平多少年</span>
             </button>
           </div>
 
@@ -163,18 +165,18 @@
             <div class="helper-drawer-head">
               <div>
                 <div class="helper-drawer-title">
-                  <span>城市物价参考</span>
-                  <span class="optional-badge">仅供参考 · 可跳过自己填</span>
+                  <span data-i18n="city_drawer_title">城市物价参考</span>
+                  <span class="optional-badge" data-i18n="city_optional_badge">仅供参考 · 可跳过自己填</span>
                   <button type="button" class="q-btn" data-help="destination_mode" aria-label="城市参考说明">?</button>
                 </div>
-                <p class="helper-drawer-sub">收录 112 个代表样本与县城通用档；搜不到可直接输老家名字按同级城市代入</p>
+                <p class="helper-drawer-sub" data-i18n="city_drawer_sub">收录 112 个代表样本与县城通用档；搜不到可直接输老家名字按同级城市代入</p>
               </div>
               <button type="button" class="btn-pill" id="btn-skip-city" style="height:30px;font-size:12px;">不用参考，自己填</button>
             </div>
 
             <div id="city-reference-body">
               <div class="city-search-wrap">
-                <input type="text" id="city-search-input" class="city-search-input" autocomplete="off" placeholder="搜任意城市或县城，如：绵阳、保定、老家县城、清迈..." aria-label="搜索城市或输入自定义城市名称" />
+                <input type="text" id="city-search-input" class="city-search-input" autocomplete="off" data-i18n-placeholder="city_search_ph" placeholder="搜任意城市或县城，如：绵阳、保定、老家县城、清迈..." aria-label="搜索城市或输入自定义城市名称" />
                 <button type="button" class="city-search-clear" id="btn-clear-city-search" style="display:none;" aria-label="清空搜索">×</button>
                 <div class="city-search-results" id="city-search-results" style="display:none;"></div>
               </div>
@@ -214,7 +216,7 @@
                 <span class="ledger-num" aria-hidden="true">01</span>
                 <div class="row-title-stack">
                   <div class="row-title-line">
-                    <h3>日常开销</h3>
+                    <h3 data-i18n="s01_title">日常开销</h3>
                     <button type="button" class="q-btn" data-help="monthly_expense" aria-label="日常开销说明">?</button>
                   </div>
                   <span class="row-sub-hint" id="hint-daily">含餐饮买菜、物业水电与日常休闲</span>
@@ -226,7 +228,7 @@
                   <span class="num-slot-subtotal" id="subtotal-daily">待计算</span>
                   <div class="num-slot-right">
                     <input type="number" id="input-expense" class="inline-num-input" min="500" max="1000000" step="100" value="8000" />
-                    <span class="inline-num-unit">元/月</span>
+                    <span class="inline-num-unit" data-i18n="unit_cny_month">元/月</span>
                   </div>
                 </div>
               </div>
@@ -234,10 +236,10 @@
 
             <div class="row-body">
               <div class="household-scope-bar">
-                <span class="household-scope-label">此月支预算按几人生活口径算？</span>
+                <span class="household-scope-label" data-i18n="s01_scope_q">此月支预算按几人生活口径算？</span>
                 <div class="seg-switch seg-cols-2" id="household-mode-group" style="width:210px;height:30px;">
-                  <button type="button" class="seg-opt active" data-hhtype="solo" style="font-size:11.5px;">1人标准</button>
-                  <button type="button" class="seg-opt" data-hhtype="couple" style="font-size:11.5px;">2人/家庭合算</button>
+                  <button type="button" class="seg-opt active" data-hhtype="solo" data-i18n="hh_solo" style="font-size:11.5px;">1人标准</button>
+                  <button type="button" class="seg-opt" data-hhtype="couple" data-i18n="hh_couple" style="font-size:11.5px;">2人/家庭合算</button>
                 </div>
               </div>
               <div class="slider-line">
@@ -254,7 +256,7 @@
                 <span class="ledger-num" aria-hidden="true">02</span>
                 <div class="row-title-stack">
                   <div class="row-title-line">
-                    <h3>居住方式</h3>
+                    <h3 data-i18n="s02_title">居住方式</h3>
                     <button type="button" class="q-btn" data-help="housing_mode" aria-label="居住方式说明">?</button>
                   </div>
                   <span class="row-sub-hint" id="hint-housing">自有住房物业费已含在日常开销中</span>
@@ -263,9 +265,9 @@
 
               <div class="row-control-right">
                 <div class="seg-switch seg-cols-3" id="housing-mode-group">
-                  <button type="button" class="seg-opt" data-hmode="own_paid">自有住房</button>
-                  <button type="button" class="seg-opt active" data-hmode="buy">计划买房</button>
-                  <button type="button" class="seg-opt" data-hmode="rent">长期租房</button>
+                  <button type="button" class="seg-opt" data-hmode="own_paid" data-i18n="hm_own">自有住房</button>
+                  <button type="button" class="seg-opt active" data-hmode="buy" data-i18n="hm_buy">计划买房</button>
+                  <button type="button" class="seg-opt" data-hmode="rent" data-i18n="hm_rent">长期租房</button>
                 </div>
               </div>
             </div>
@@ -319,7 +321,7 @@
                 <span class="ledger-num" aria-hidden="true">03</span>
                 <div class="row-title-stack">
                   <div class="row-title-line">
-                    <h3>子女教育与成家</h3>
+                    <h3 data-i18n="s03_title">子女教育与成家</h3>
                     <button type="button" class="q-btn" data-help="child_cost" aria-label="子女教育与成家说明">?</button>
                   </div>
                   <span class="row-sub-hint" id="hint-child">支持 18/22 岁教育及婚嫁支持</span>
@@ -401,10 +403,10 @@
                 <span class="ledger-num" aria-hidden="true">04</span>
                 <div class="row-title-stack">
                   <div class="row-title-line">
-                    <h3>医疗与养老储备</h3>
+                    <h3 data-i18n="s04_title">医疗与养老储备</h3>
                     <button type="button" class="q-btn" data-help="medical_reserve" aria-label="医疗储备说明">?</button>
                   </div>
-                  <span class="row-sub-hint">应对重疾特药与晚年护工（最高 1,000 万+）</span>
+                  <span class="row-sub-hint" data-i18n="s04_sub">应对重疾特药与晚年护工（最高 1,000 万+）</span>
                 </div>
               </div>
 
@@ -434,10 +436,10 @@
                 <span class="ledger-num" aria-hidden="true">05</span>
                 <div class="row-title-stack">
                   <div class="row-title-line">
-                    <h3>当前年龄与预期寿命</h3>
+                    <h3 data-i18n="s05_title">当前年龄与预期寿命</h3>
                     <button type="button" class="q-btn" data-help="life_span" aria-label="年龄与预期寿命说明">?</button>
                   </div>
-                  <span class="row-sub-hint" id="hint-lifespan">支持 12~85 岁，预期寿命最高 130 岁</span>
+                  <span class="row-sub-hint" id="hint-lifespan" data-i18n="s05_sub">支持 12~85 岁，预期寿命最高 130 岁</span>
                 </div>
               </div>
 
@@ -479,9 +481,9 @@
                 <span class="ledger-num" aria-hidden="true">06</span>
                 <div class="row-title-stack">
                   <div class="row-title-line">
-                    <h3>收益与本金传承标准</h3>
+                    <h3 data-i18n="s06_title">收益与本金传承标准</h3>
                     <button type="button" class="q-btn" data-help="die_with_zero" aria-label="计算标准说明">?</button>
-                    <button type="button" class="inline-glossary-link" id="btn-inline-glossary">看不懂 480倍 / 花光？3 秒图解</button>
+                    <button type="button" class="inline-glossary-link" id="btn-inline-glossary" data-i18n="btn_inline_glossary">看不懂 480倍 / 花光？3 秒图解</button>
                   </div>
                   <span class="row-sub-hint" id="badge-current-mult">按 2.5% 抗通胀净收益测算</span>
                 </div>
@@ -489,9 +491,9 @@
 
               <div class="row-control-right" style="min-width:320px;">
                 <div class="seg-switch seg-cols-4" id="engine-grid">
-                  <button type="button" class="seg-opt active" data-fmode="xiaolin_480">480倍永续</button>
+                  <button type="button" class="seg-opt active" data-fmode="xiaolin_480" data-i18n="fm_480">480倍永续</button>
                   <button type="button" class="seg-opt" data-fmode="die_with_zero" id="tag-dwz-mult">340倍花光</button>
-                  <button type="button" class="seg-opt" data-fmode="rule_300">300倍法则</button>
+                  <button type="button" class="seg-opt" data-fmode="rule_300" data-i18n="fm_300">300倍法则</button>
                   <button type="button" class="seg-opt" data-fmode="custom" id="tag-custom-mult">自定义</button>
                 </div>
               </div>
@@ -522,13 +524,13 @@
         <!-- 阶段三：账本底部专属「开始计算并揭晓」确认条（紧跟 06 之后，永远不隐身） -->
         <section class="calc-action-bar" id="calc-action-bar">
           <div class="calc-bar-left">
-            <div class="calc-bar-title"><span class="calc-status-dot" id="calc-status-dot" aria-hidden="true"></span>已选好上方 01–06 项配置：</div>
+            <div class="calc-bar-title"><span class="calc-status-dot" id="calc-status-dot" aria-hidden="true"></span><span data-i18n="calc_bar_title">已选好上方 01–06 项配置：</span></div>
             <div class="calc-bar-summary tabular-nums" id="calc-bar-summary">
               成都 · 1人标准 · 35岁→85岁 · 月花 ¥8,000 · 购房 200万 · 1个孩子
             </div>
           </div>
           <div class="calc-bar-actions">
-            <button type="button" class="btn-pill" id="btn-bar-reset">重置</button>
+            <button type="button" class="btn-pill" id="btn-bar-reset" data-i18n="btn_bar_reset">重置</button>
             <button type="button" class="btn-calc-primary" id="btn-calc-reveal">
               我选好了，开始计算并揭晓
             </button>
@@ -629,20 +631,22 @@
           <!-- 结果不满意？加减预算再体验（仅 2 个微调方向 + 撤销，不与海报按钮重复） -->
           <div class="result-feedback-dock" id="result-feedback-dock">
             <div class="feedback-dock-head">
-              <span class="feedback-title">觉得算多了还是算少了？点一下试试看变化</span>
+              <span class="feedback-title" data-i18n="fb_title">觉得算多了还是算少了？点一下试试看变化</span>
               <div class="feedback-head-actions">
-                <button type="button" class="feedback-link-btn" id="btn-undo-tune" style="display:none;">撤销上一步</button>
-                <button type="button" class="feedback-link-btn" id="btn-jump-city-compare">对比全国 112 城能躺几年 →</button>
+                <button type="button" class="feedback-link-btn" id="btn-undo-tune" data-i18n="fb_undo" style="display:none;">撤销上一步</button>
+                <button type="button" class="feedback-link-btn" id="btn-save-snapshot" data-i18n="btn_save_snapshot">存为进度快照</button>
+                <button type="button" class="feedback-link-btn" id="btn-jump-ab-compare" data-i18n="btn_jump_ab">A/B 人生对比 →</button>
+                <button type="button" class="feedback-link-btn" id="btn-jump-city-compare" data-i18n="btn_jump_cities">对比全国 112 城能躺几年 →</button>
               </div>
             </div>
             <div class="feedback-btn-row">
               <button type="button" class="feedback-choice-btn" id="btn-fb-too-high">
-                <span class="fb-main">觉得多了 · 试着减负</span>
-                <span class="fb-sub">试算精简开销 / 租房 / 活到预期寿命花光</span>
+                <span class="fb-main" data-i18n="fb_high_main">觉得多了 · 试着减负</span>
+                <span class="fb-sub" data-i18n="fb_high_sub">试算精简开销 / 租房 / 活到预期寿命花光</span>
               </button>
               <button type="button" class="feedback-choice-btn" id="btn-fb-too-low">
-                <span class="fb-main">觉得少了 · 加点预算</span>
-                <span class="fb-sub">加码旅行爱好金 / 医疗金 / 本金永续</span>
+                <span class="fb-main" data-i18n="fb_low_main">觉得少了 · 加点预算</span>
+                <span class="fb-sub" data-i18n="fb_low_sub">加码旅行爱好金 / 医疗金 / 本金永续</span>
               </button>
             </div>
             <div class="feedback-panel-body" id="feedback-panel-body" style="display:none;"></div>
@@ -651,17 +655,150 @@
           <!-- 全页唯一：生成专属段位海报入口 -->
           <div class="result-poster-footer">
             <div>
-              <div class="result-poster-title">数字核对满意了？印一张专属「自由段位海报」</div>
-              <div class="result-poster-sub">内置自由日报、典藏集换卡、留白朱印签三套平面版式，支持自选显隐与扫码分享</div>
+              <div class="result-poster-title" data-i18n="poster_cta_title">数字核对满意了？印一张专属「自由段位海报」</div>
+              <div class="result-poster-sub" data-i18n="poster_cta_sub">内置自由日报、典藏集换卡、留白朱印签三套平面版式，支持自选显隐与扫码分享</div>
             </div>
             <button type="button" class="btn-generate-poster" id="btn-open-pass">
-              <span>生成我的「自由段位海报」</span>
+              <span data-i18n="btn_open_poster">生成我的「自由段位海报」</span>
             </button>
           </div>
         </section>
 
       </div>
     </main>
+
+    <!-- ==================== 视图 2：A/B 人生方案同屏对比 + 自由进度快照 ==================== -->
+    <section class="view-pane" id="pane-compare">
+      <div class="section-card">
+        <div class="section-card-head">
+          <div>
+            <h2 data-i18n="ab_title">A / B 人生方案同屏对比</h2>
+            <p style="font-size:12px;color:var(--ink-secondary);margin-top:2px;" data-i18n="ab_sub">
+              把「一线买房成家」和「二线旅居 / 预期寿命花光」摆在同一屏，看清两种选择到底差多少钱、差几年自由
+            </p>
+          </div>
+        </div>
+
+        <div class="ab-presets-row">
+          <button type="button" class="btn-pill" data-ab-preset="sh_vs_dali" data-i18n="ab_preset_sh_dali">上海买房 vs 大理租房</button>
+          <button type="button" class="btn-pill" data-ab-preset="perpetual_vs_dwz" data-i18n="ab_preset_dwz">本金永续 vs 85岁花光</button>
+          <button type="button" class="btn-pill" data-ab-preset="tier1_vs_nomad" data-i18n="ab_preset_nomad">一线拼搏 vs 清迈旅居</button>
+          <button type="button" class="btn-pill dark" data-ab-preset="sync_current_a" data-i18n="ab_preset_sync_a">把主计算器带入方案 A</button>
+        </div>
+
+        <div class="ab-diff-banner tabular-nums" id="ab-diff-banner"></div>
+
+        <div class="ab-compare-grid">
+          <div class="ab-plan-card">
+            <div class="ab-plan-head">
+              <span class="ab-plan-badge">PLAN A</span>
+              <strong data-i18n="ab_plan_a">方案 A · 当前或常规路径</strong>
+            </div>
+            <div class="ab-form-grid">
+              <label class="ab-field">
+                <span data-i18n="ab_lbl_city">参考城市</span>
+                <select id="ab-a-city" class="clean-select"></select>
+              </label>
+              <label class="ab-field">
+                <span data-i18n="ab_lbl_exp">月日常开销 (元/月)</span>
+                <input type="number" id="ab-a-exp" class="ab-input tabular-nums" min="500" max="500000" step="500" value="12000" />
+              </label>
+              <label class="ab-field">
+                <span data-i18n="ab_lbl_housing">居住安排</span>
+                <select id="ab-a-housing" class="clean-select">
+                  <option value="buy">计划买房（按城市参考房价）</option>
+                  <option value="rent">长期租房（按余生月数实算）</option>
+                  <option value="own_paid">自有住房（无房贷）</option>
+                </select>
+              </label>
+              <label class="ab-field">
+                <span data-i18n="ab_lbl_child">养育子女数</span>
+                <select id="ab-a-child" class="clean-select">
+                  <option value="0">0 个孩子</option>
+                  <option value="1" selected>1 个孩子</option>
+                  <option value="2">2 个孩子</option>
+                </select>
+              </label>
+              <label class="ab-field ab-field-wide">
+                <span data-i18n="ab_lbl_formula">收益传承标准</span>
+                <select id="ab-a-formula" class="clean-select">
+                  <option value="xiaolin_480">480 倍 · 本金永续传承</option>
+                  <option value="die_with_zero">预期寿命花光本金 (Die With Zero)</option>
+                  <option value="rule_300">300 倍 · 4% 法则</option>
+                </select>
+              </label>
+            </div>
+            <div class="ab-kpi-strip tabular-nums" id="ab-a-summary"></div>
+            <button type="button" class="btn-pill" id="btn-apply-plan-a" data-i18n="ab_btn_apply_a" style="width:100%;margin-top:10px;">套用方案 A 到主计算器</button>
+          </div>
+
+          <div class="ab-plan-card is-accent">
+            <div class="ab-plan-head">
+              <span class="ab-plan-badge is-accent">PLAN B</span>
+              <strong data-i18n="ab_plan_b">方案 B · 换种活法对照</strong>
+            </div>
+            <div class="ab-form-grid">
+              <label class="ab-field">
+                <span data-i18n="ab_lbl_city">参考城市</span>
+                <select id="ab-b-city" class="clean-select"></select>
+              </label>
+              <label class="ab-field">
+                <span data-i18n="ab_lbl_exp">月日常开销 (元/月)</span>
+                <input type="number" id="ab-b-exp" class="ab-input tabular-nums" min="500" max="500000" step="500" value="4800" />
+              </label>
+              <label class="ab-field">
+                <span data-i18n="ab_lbl_housing">居住安排</span>
+                <select id="ab-b-housing" class="clean-select">
+                  <option value="buy">计划买房（按城市参考房价）</option>
+                  <option value="rent" selected>长期租房（按余生月数实算）</option>
+                  <option value="own_paid">自有住房（无房贷）</option>
+                </select>
+              </label>
+              <label class="ab-field">
+                <span data-i18n="ab_lbl_child">养育子女数</span>
+                <select id="ab-b-child" class="clean-select">
+                  <option value="0" selected>0 个孩子</option>
+                  <option value="1">1 个孩子</option>
+                  <option value="2">2 个孩子</option>
+                </select>
+              </label>
+              <label class="ab-field ab-field-wide">
+                <span data-i18n="ab_lbl_formula">收益传承标准</span>
+                <select id="ab-b-formula" class="clean-select">
+                  <option value="xiaolin_480">480 倍 · 本金永续传承</option>
+                  <option value="die_with_zero" selected>预期寿命花光本金 (Die With Zero)</option>
+                  <option value="rule_300">300 倍 · 4% 法则</option>
+                </select>
+              </label>
+            </div>
+            <div class="ab-kpi-strip tabular-nums" id="ab-b-summary"></div>
+            <button type="button" class="btn-pill dark" id="btn-apply-plan-b" data-i18n="ab_btn_apply_b" style="width:100%;margin-top:10px;">套用方案 B 到主计算器</button>
+          </div>
+        </div>
+
+        <div class="ab-bars-wrap tabular-nums" id="ab-bars-wrap"></div>
+      </div>
+
+      <div class="section-card" id="snapshot-archive-card">
+        <div class="section-card-head">
+          <div>
+            <h2>
+              <span data-i18n="snap_title">我的自由进度快照档案</span>
+              <span class="optional-badge tabular-nums" id="snapshot-count-badge">0 条存档</span>
+            </h2>
+            <p style="font-size:12px;color:var(--ink-secondary);margin-top:2px;" data-i18n="snap_sub">
+              纯本地浏览器存档，记录你的生活方案演变与目标距离变化，回访自动追踪进展
+            </p>
+          </div>
+          <button type="button" class="btn-pill dark" id="btn-save-snapshot-tab" data-i18n="btn_record_snapshot">记录当前方案快照</button>
+        </div>
+        <div class="snapshot-delta-banner tabular-nums" id="snapshot-delta-banner" style="display:none;"></div>
+        <div class="snapshot-spark-wrap" id="snapshot-trend-wrap" style="display:none;">
+          <svg class="snapshot-spark-svg" id="snapshot-trend-svg" viewBox="0 0 640 120" aria-label="自由目标与存款进展趋势图"></svg>
+        </div>
+        <div class="snapshot-list" id="snapshot-list"></div>
+      </div>
+    </section>
 
     <!-- ==================== 视图 2：段位天梯与全球 112 城躺平速查 ==================== -->
     <section class="view-pane" id="pane-optimize">
@@ -795,9 +932,10 @@
   <script src="js/data.js?v=20261215v17"></script>
   <script src="js/calculator.js?v=20261215v17"></script>
   <script src="js/qrcode.js?v=20261215v17"></script>
+  <script src="js/i18n.js?v=20261216v24"></script>
   <script src="js/vendor/motion-kit.min.js?v=20261215v17"></script>
   <script src="js/motion-ui.js?v=20261215v18"></script>
-  <script src="js/app.js?v=20261216v23"></script>
+  <script src="js/app.js?v=20261216v24"></script>
   <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "37e6e827b6b242d384cb262de7d33baa"}'></script>
 </body>
 </html>

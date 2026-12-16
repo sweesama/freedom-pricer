@@ -141,8 +141,24 @@ window.FREEDOM_SHARE_CONFIG = {
   let feedbackMode = ""; // "" | "cut" | "upgrade"
   let prevFeedbackMode = "";
   let activeDrawer = ""; // "" | "city" | "persona"
-  const TAB_ORDER = ["calc", "optimize", "reports"];
+  const TAB_ORDER = ["calc", "compare", "optimize", "reports"];
   let currentTab = "calc";
+  const SNAPSHOT_KEY = "freedom_pricer_snapshots_v1";
+  let snapshots = [];
+  let abState = {
+    a: { groupId: "cn_tier1", cityId: "shanghai", monthlyExpense: 12000, housingMode: "buy", childCount: 1, formulaMode: "xiaolin_480" },
+    b: { groupId: "cn_retire_town", cityId: "dali", monthlyExpense: 4800, housingMode: "rent", childCount: 0, formulaMode: "die_with_zero" }
+  };
+  const I18N = window.FREEDOM_I18N || {
+    isEn: () => false,
+    t: (k) => k,
+    getGroupName: (g) => (g ? g.name : ""),
+    getCityName: (c) => (c ? c.name : ""),
+    formatWan: (w) => `¥${Number(w || 0).toFixed(1)} 万`,
+    formatMonthly: (m) => `¥${Math.round(Number(m || 0)).toLocaleString()}/月`,
+    applyStaticTranslations: () => {},
+    toggleLang: () => "zh"
+  };
   let isDirty = false;
   let isMotionInitialized = false;
   let lastRevealedTargetWan = 0;
@@ -519,10 +535,16 @@ window.FREEDOM_SHARE_CONFIG = {
     renderMarriagePresets();
     renderMedicalPresets();
     renderAuthoritativeReports();
+    populateABCitySelects();
+    syncABInputs();
+    loadSnapshots();
+    I18N.applyStaticTranslations();
     refreshDataFreshnessLabels();
     bindEvents();
     syncInputsFromState();
     updateAll();
+    renderABCompare();
+    renderSnapshots();
     if (window.MotionUI && typeof window.MotionUI.init === "function") {
       window.MotionUI.init();
     }
@@ -654,8 +676,13 @@ window.FREEDOM_SHARE_CONFIG = {
 
     groupSelect.innerHTML = DATA.locationGroups
       .map((g) => {
-        const unitLabel = g.id === "cn_tier_fallback" ? `${g.cities.length}档` : `代表样本 ${g.cities.length} 城`;
-        return `<option value="${g.id}" ${state.groupId === g.id ? "selected" : ""}>${g.name}（${unitLabel}）</option>`;
+        const gName = I18N.getGroupName(g);
+        const unitLabel = I18N.isEn()
+          ? `${g.cities.length} cities`
+          : g.id === "cn_tier_fallback"
+          ? `${g.cities.length}档`
+          : `代表样本 ${g.cities.length} 城`;
+        return `<option value="${g.id}" ${state.groupId === g.id ? "selected" : ""}>${gName} (${unitLabel})</option>`;
       })
       .join("");
 
@@ -665,7 +692,11 @@ window.FREEDOM_SHARE_CONFIG = {
     citySelect.innerHTML = activeGroup.cities
       .map((c) => {
         const isSelected = state.cityId === c.id;
-        return `<option value="${c.id}" ${isSelected ? "selected" : ""}>${c.name} — 参考月支 ¥${c.monthlyExpense.toLocaleString()} · 购房 ${c.housePriceWan}万 · 月租 ¥${c.monthlyRent.toLocaleString()}</option>`;
+        const cName = I18N.getCityName(c);
+        const desc = I18N.isEn()
+          ? `${cName} — Spend ${I18N.formatMonthly(c.monthlyExpense)} · Home ${I18N.formatWan(c.housePriceWan)} · Rent ${I18N.formatMonthly(c.monthlyRent)}`
+          : `${cName} — 参考月支 ¥${c.monthlyExpense.toLocaleString()} · 购房 ${c.housePriceWan}万 · 月租 ¥${c.monthlyRent.toLocaleString()}`;
+        return `<option value="${c.id}" ${isSelected ? "selected" : ""}>${desc}</option>`;
       })
       .join("");
   }
@@ -2916,6 +2947,365 @@ window.FREEDOM_SHARE_CONFIG = {
     }
   }
 
+  // =========================================================
+  // A/B 人生方案同屏对比 + 自由进度快照档案
+  // =========================================================
+  function findCitySpecById(cityId) {
+    for (const g of DATA.locationGroups) {
+      const c = g.cities.find((x) => x.id === cityId);
+      if (c) return { groupId: g.id, city: c };
+    }
+    const found = CALC.findCity("cn_new_tier1", "chengdu");
+    return { groupId: found.group.id, city: found.city };
+  }
+
+  function populateABCitySelects() {
+    const selA = document.getElementById("ab-a-city");
+    const selB = document.getElementById("ab-b-city");
+    if (!selA || !selB) return;
+    const html = DATA.locationGroups
+      .map((g) => {
+        const opts = g.cities
+          .map((c) => `<option value="${c.id}">${I18N.getCityName(c)}</option>`)
+          .join("");
+        return `<optgroup label="${I18N.getGroupName(g)}">${opts}</optgroup>`;
+      })
+      .join("");
+    selA.innerHTML = html;
+    selB.innerHTML = html;
+    selA.value = abState.a.cityId;
+    selB.value = abState.b.cityId;
+  }
+
+  function syncABInputs() {
+    const map = [
+      ["a", abState.a],
+      ["b", abState.b]
+    ];
+    map.forEach(([side, cfg]) => {
+      const cEl = document.getElementById(`ab-${side}-city`);
+      const eEl = document.getElementById(`ab-${side}-exp`);
+      const hEl = document.getElementById(`ab-${side}-housing`);
+      const kEl = document.getElementById(`ab-${side}-child`);
+      const fEl = document.getElementById(`ab-${side}-formula`);
+      if (cEl) cEl.value = cfg.cityId;
+      if (eEl) eEl.value = cfg.monthlyExpense;
+      if (hEl) hEl.value = cfg.housingMode;
+      if (kEl) kEl.value = String(cfg.childCount);
+      if (fEl) fEl.value = cfg.formulaMode;
+    });
+  }
+
+  function buildABComputeState(planCfg) {
+    const { groupId, city } = findCitySpecById(planCfg.cityId);
+    return {
+      ...state,
+      isCitySkipped: false,
+      customCityName: "",
+      groupId,
+      cityId: city.id,
+      monthlyExpense: Math.max(500, Number(planCfg.monthlyExpense) || city.monthlyExpense),
+      housingMode: planCfg.housingMode || "buy",
+      housePriceWan: city.housePriceWan,
+      monthlyRent: city.monthlyRent,
+      childCount: Math.max(0, Number(planCfg.childCount) || 0),
+      childCostWan: city.childCostWan,
+      childMarriageWan: 0,
+      medicalReserveWan: city.medicalReserveWan,
+      formulaMode: planCfg.formulaMode || "xiaolin_480"
+    };
+  }
+
+  function applyABPreset(presetKey) {
+    if (presetKey === "sh_vs_dali") {
+      abState.a = { groupId: "cn_tier1", cityId: "shanghai", monthlyExpense: 12000, housingMode: "buy", childCount: 1, formulaMode: "xiaolin_480" };
+      abState.b = { groupId: "cn_retire_town", cityId: "dali", monthlyExpense: 4800, housingMode: "rent", childCount: 0, formulaMode: "die_with_zero" };
+    } else if (presetKey === "perpetual_vs_dwz") {
+      const c = CALC.findCity(state.groupId, state.cityId).city;
+      abState.a = { groupId: state.groupId, cityId: c.id, monthlyExpense: state.monthlyExpense, housingMode: state.housingMode, childCount: state.childCount, formulaMode: "xiaolin_480" };
+      abState.b = { groupId: state.groupId, cityId: c.id, monthlyExpense: state.monthlyExpense, housingMode: state.housingMode, childCount: state.childCount, formulaMode: "die_with_zero" };
+    } else if (presetKey === "tier1_vs_nomad") {
+      abState.a = { groupId: "cn_tier1", cityId: "beijing", monthlyExpense: 11000, housingMode: "buy", childCount: 1, formulaMode: "xiaolin_480" };
+      abState.b = { groupId: "asia_nomad", cityId: "chiangmai", monthlyExpense: 4200, housingMode: "rent", childCount: 0, formulaMode: "die_with_zero" };
+    } else if (presetKey === "sync_current_a") {
+      abState.a = {
+        groupId: state.groupId,
+        cityId: state.cityId,
+        monthlyExpense: state.monthlyExpense,
+        housingMode: state.housingMode,
+        childCount: state.childCount,
+        formulaMode: state.formulaMode === "custom" ? "xiaolin_480" : state.formulaMode
+      };
+    }
+    syncABInputs();
+    renderABCompare();
+  }
+
+  function renderABCompare() {
+    const diffBanner = document.getElementById("ab-diff-banner");
+    const sumAEl = document.getElementById("ab-a-summary");
+    const sumBEl = document.getElementById("ab-b-summary");
+    const barsEl = document.getElementById("ab-bars-wrap");
+    if (!diffBanner || !sumAEl || !sumBEl || !barsEl) return;
+
+    const stA = buildABComputeState(abState.a);
+    const stB = buildABComputeState(abState.b);
+    const resA = CALC.compute(stA);
+    const resB = CALC.compute(stB);
+
+    const diffWan = resA.totalWan - resB.totalWan;
+    const yearsA = resA.runway.isPerpetual ? 99 : resA.runway.investYears;
+    const yearsB = resB.runway.isPerpetual ? 99 : resB.runway.investYears;
+    const diffYears = yearsB - yearsA;
+    const en = I18N.isEn();
+    const cityAName = I18N.getCityName(resA.city);
+    const cityBName = I18N.getCityName(resB.city);
+
+    if (en) {
+      diffBanner.innerHTML =
+        diffWan >= 0
+          ? `Switching from <strong>${cityAName} (Plan A)</strong> to <strong>${cityBName} (Plan B)</strong> cuts target capital by <strong>${I18N.formatWan(diffWan)}</strong>${diffYears > 0.1 ? ` and adds <strong>+${diffYears.toFixed(1)} yrs</strong> of runway.` : "."}`
+          : `Compared to Plan A (${cityAName}), <strong>Plan B (${cityBName})</strong> adds <strong>${I18N.formatWan(Math.abs(diffWan))}</strong> to the required capital.`;
+    } else {
+      diffBanner.innerHTML =
+        diffWan >= 0
+          ? `从「${cityAName} · 方案 A」切换到「${cityBName} · 方案 B」，自由目标门槛直降 <strong>¥${diffWan.toFixed(1)} 万</strong>${diffYears > 0.1 ? `，现有 ${state.currentSavingsWan} 万存款可多躺 <strong>+${diffYears.toFixed(1)} 年</strong>。` : "。"}`
+          : `相比方案 A（${cityAName}），方案 B（${cityBName}）总目标增加 <strong>¥${Math.abs(diffWan).toFixed(1)} 万</strong>。`;
+    }
+
+    const renderKpi = (el, r, isB) => {
+      const rwText = r.runway.isPerpetual ? (en ? "Perpetual" : "永续躺平") : `${r.runway.investYears.toFixed(1)} ${en ? "yrs" : "年"}`;
+      el.innerHTML = `
+        <div class="ab-kpi-cell">
+          <div class="ab-kpi-lbl">${en ? "FIRE Target" : "自由目标本金"}</div>
+          <div class="ab-kpi-val ${isB ? "is-accent" : ""}">${I18N.formatWan(r.totalWan)}</div>
+        </div>
+        <div class="ab-kpi-cell">
+          <div class="ab-kpi-lbl">${en ? `Runway (${state.currentSavingsWan}w)` : `按 ${state.currentSavingsWan}万可躺平`}</div>
+          <div class="ab-kpi-val">${rwText}</div>
+        </div>
+      `;
+    };
+    renderKpi(sumAEl, resA, false);
+    renderKpi(sumBEl, resB, true);
+
+    const maxRow = Math.max(1, resA.totalWan, resB.totalWan);
+    const categories = [
+      { label: en ? "Living Spend Capital" : "日常开销本金", a: resA.breakdown[0].amountWan, b: resB.breakdown[0].amountWan },
+      { label: en ? "Housing Budget" : "居住购房/租房", a: resA.breakdown[1].amountWan, b: resB.breakdown[1].amountWan },
+      { label: en ? "Children & Family" : "子女教育与成家", a: resA.breakdown[2].amountWan, b: resB.breakdown[2].amountWan },
+      { label: en ? "Total FIRE Target" : "财富自由总目标", a: resA.totalWan, b: resB.totalWan }
+    ];
+    barsEl.innerHTML = categories
+      .map((cat) => {
+        const pa = Math.min(100, Math.round((cat.a / maxRow) * 100));
+        const pb = Math.min(100, Math.round((cat.b / maxRow) * 100));
+        return `
+          <div class="ab-bar-pair">
+            <div class="ab-bar-top">
+              <span>${cat.label}</span>
+              <span>A: ${I18N.formatWan(cat.a)}  |  B: ${I18N.formatWan(cat.b)}</span>
+            </div>
+            <div class="ab-bar-tracks">
+              <div class="ab-bar-track"><div class="ab-bar-fill-a" style="width:${Math.max(2, pa)}%"></div></div>
+              <div class="ab-bar-track"><div class="ab-bar-fill-b" style="width:${Math.max(2, pb)}%"></div></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function applyPlanToMain(side) {
+    const cfg = side === "b" ? abState.b : abState.a;
+    const st = buildABComputeState(cfg);
+    Object.assign(state, {
+      groupId: st.groupId,
+      cityId: st.cityId,
+      customCityName: "",
+      isCitySkipped: false,
+      monthlyExpense: st.monthlyExpense,
+      housingMode: st.housingMode,
+      housePriceWan: st.housePriceWan,
+      monthlyRent: st.monthlyRent,
+      childCount: st.childCount,
+      childCostWan: st.childCostWan,
+      childMarriageWan: 0,
+      medicalReserveWan: st.medicalReserveWan,
+      formulaMode: st.formulaMode,
+      activePersona: ""
+    });
+    syncInputsFromState();
+    switchMainTab("calc");
+    runCalculateAnimation();
+    showToast(I18N.isEn() ? `Applied Plan ${side.toUpperCase()} to Calculator` : `已将方案 ${side.toUpperCase()} 载入主计算器`);
+  }
+
+  function loadSnapshots() {
+    try {
+      if (typeof localStorage === "undefined") return;
+      const raw = localStorage.getItem(SNAPSHOT_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) snapshots = parsed.slice(0, 20);
+    } catch (_) {
+      snapshots = [];
+    }
+  }
+
+  function persistSnapshots() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshots.slice(0, 20)));
+      }
+    } catch (_) {}
+  }
+
+  function saveCurrentSnapshot() {
+    if (!lastResult) updateAll();
+    const res = lastResult;
+    if (!res) return;
+    const en = I18N.isEn();
+    const now = new Date();
+    const labelTime = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const item = {
+      id: `snap_${Date.now()}`,
+      ts: now.toISOString(),
+      labelTime,
+      cityId: state.cityId,
+      groupId: state.groupId,
+      cityName: res.displayCityName,
+      totalWan: Number(res.totalWan.toFixed(1)),
+      savingsWan: Number(state.currentSavingsWan),
+      runwayYears: Number(res.runway.investYears.toFixed(1)),
+      isPerpetual: Boolean(res.runway.isPerpetual),
+      monthlyExpense: Number(state.monthlyExpense),
+      housingMode: state.housingMode,
+      childCount: Number(state.childCount),
+      formulaMode: state.formulaMode,
+      rankTitle: res.rankInfo.runwayRank.title,
+      payload: {
+        groupId: state.groupId,
+        cityId: state.cityId,
+        customCityName: state.customCityName,
+        isCitySkipped: state.isCitySkipped,
+        coreMode: state.coreMode,
+        householdType: state.householdType,
+        monthlyExpense: state.monthlyExpense,
+        housingMode: state.housingMode,
+        housePriceWan: state.housePriceWan,
+        monthlyRent: state.monthlyRent,
+        rentCalcMode: state.rentCalcMode,
+        childCount: state.childCount,
+        childEduStage: state.childEduStage,
+        childCostWan: state.childCostWan,
+        childMarriageWan: state.childMarriageWan,
+        medicalReserveWan: state.medicalReserveWan,
+        currentAge: state.currentAge,
+        lifeExpectancy: state.lifeExpectancy,
+        formulaMode: state.formulaMode,
+        currentSavingsWan: state.currentSavingsWan
+      }
+    };
+    snapshots.unshift(item);
+    snapshots = snapshots.slice(0, 20);
+    persistSnapshots();
+    renderSnapshots();
+    showToast(en ? "Snapshot saved locally" : `已存档：${res.displayCityName} · 目标 ¥${item.totalWan}万`);
+  }
+
+  function renderSnapshotSparkline() {
+    const wrap = document.getElementById("snapshot-trend-wrap");
+    const svg = document.getElementById("snapshot-trend-svg");
+    if (!wrap || !svg) return;
+    if (snapshots.length < 2) {
+      wrap.style.display = "none";
+      return;
+    }
+    wrap.style.display = "block";
+    const chron = snapshots.slice(0, 12).reverse();
+    const maxV = Math.max(100, ...chron.map((s) => Math.max(s.totalWan, s.savingsWan)));
+    const W = 640;
+    const H = 120;
+    const padX = 26;
+    const padY = 18;
+    const spanX = (W - padX * 2) / Math.max(1, chron.length - 1);
+    const yOf = (v) => H - padY - (v / maxV) * (H - padY * 2);
+
+    const ptsTarget = chron.map((s, i) => `${(padX + i * spanX).toFixed(1)},${yOf(s.totalWan).toFixed(1)}`).join(" ");
+    const ptsSav = chron.map((s, i) => `${(padX + i * spanX).toFixed(1)},${yOf(s.savingsWan).toFixed(1)}`).join(" ");
+
+    let out = `<line x1="${padX}" y1="${H - padY}" x2="${W - padX}" y2="${H - padY}" stroke="#E4E0D8" stroke-width="1" />`;
+    out += `<polyline fill="none" stroke="#181715" stroke-width="2" points="${ptsTarget}" />`;
+    out += `<polyline fill="none" stroke="#C8432B" stroke-width="2.2" points="${ptsSav}" />`;
+    chron.forEach((s, i) => {
+      const cx = (padX + i * spanX).toFixed(1);
+      out += `<circle cx="${cx}" cy="${yOf(s.totalWan).toFixed(1)}" r="3" fill="#181715" />`;
+      out += `<circle cx="${cx}" cy="${yOf(s.savingsWan).toFixed(1)}" r="3.5" fill="#C8432B" />`;
+    });
+    out += `<text x="${padX}" y="12" font-size="10" fill="#635F58">${I18N.isEn() ? "Ink: Target  |  Red: Savings" : "深墨线：自由目标  |  朱砂线：当前存款"}</text>`;
+    svg.innerHTML = out;
+  }
+
+  function renderSnapshots() {
+    const countEl = document.getElementById("snapshot-count-badge");
+    const deltaEl = document.getElementById("snapshot-delta-banner");
+    const listEl = document.getElementById("snapshot-list");
+    if (!listEl) return;
+    const en = I18N.isEn();
+    if (countEl) {
+      countEl.textContent = en ? `${snapshots.length} saved` : `${snapshots.length} 条存档`;
+    }
+
+    if (deltaEl) {
+      if (snapshots.length >= 2) {
+        const cur = snapshots[0];
+        const prev = snapshots[1];
+        const dSav = cur.savingsWan - prev.savingsWan;
+        const dTar = cur.totalWan - prev.totalWan;
+        deltaEl.style.display = "block";
+        deltaEl.textContent = en
+          ? `Latest vs previous (${prev.labelTime}): Savings ${dSav >= 0 ? "+" : ""}${dSav}w CNY, Target ${dTar >= 0 ? "+" : ""}${dTar.toFixed(1)}w CNY`
+          : `相比上一次存档（${prev.labelTime}）：当前存款 ${dSav >= 0 ? "+" : ""}${dSav} 万，自由目标 ${dTar >= 0 ? "+" : ""}${dTar.toFixed(1)} 万`;
+      } else {
+        deltaEl.style.display = "none";
+      }
+    }
+
+    renderSnapshotSparkline();
+
+    if (snapshots.length === 0) {
+      listEl.innerHTML = `<div style="font-size:12.5px;color:var(--ink-secondary);padding:8px 0;">${
+        en
+          ? "No snapshots yet. Click 'Save Current Snapshot' above or inside the result card to track progress over time."
+          : "暂无存档记录。点击右上角「记录当前方案快照」或结果页按钮，即可记录不同阶段的目标与存款变化。"
+      }</div>`;
+      return;
+    }
+
+    listEl.innerHTML = snapshots
+      .map((s) => {
+        const rw = s.isPerpetual ? (en ? "Perpetual" : "永续躺平") : `${s.runwayYears} ${en ? "yrs" : "年"}`;
+        return `
+          <div class="snapshot-card tabular-nums">
+            <div>
+              <div class="snapshot-title">${s.cityName} · ${I18N.formatWan(s.totalWan)} · ${rw}</div>
+              <div class="snapshot-meta">${s.labelTime} · ${en ? "Savings" : "存款"} ${I18N.formatWan(s.savingsWan)} · ${en ? "Spend" : "月支"} ${I18N.formatMonthly(s.monthlyExpense)}</div>
+            </div>
+            <div class="snapshot-actions">
+              <button type="button" class="btn-pill" data-snap-load="${s.id}" style="height:28px;font-size:11.5px;">${en ? "Load" : "载入测算"}</button>
+              <button type="button" class="btn-pill" data-snap-a="${s.id}" style="height:28px;font-size:11.5px;">${en ? "-> A" : "送入对比A"}</button>
+              <button type="button" class="btn-pill" data-snap-b="${s.id}" style="height:28px;font-size:11.5px;">${en ? "-> B" : "送入对比B"}</button>
+              <button type="button" class="btn-pill" data-snap-del="${s.id}" style="height:28px;font-size:11.5px;color:var(--accent-vermilion);">${en ? "Delete" : "删除"}</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  let switchMainTab = null;
+
   function bindEvents() {
     document.getElementById("core-mode-switch").addEventListener("click", (e) => {
       const btn = e.target.closest(".core-mode-btn");
@@ -2926,7 +3316,7 @@ window.FREEDOM_SHARE_CONFIG = {
       updateAll();
     });
 
-    const switchMainTab = (nextTab) => {
+    switchMainTab = (nextTab) => {
       if (!nextTab || currentTab === nextTab) return;
       const dir = TAB_ORDER.indexOf(nextTab) >= TAB_ORDER.indexOf(currentTab) ? 1 : -1;
       currentTab = nextTab;
@@ -2934,11 +3324,15 @@ window.FREEDOM_SHARE_CONFIG = {
         b.classList.toggle("active", b.dataset.tab === nextTab);
       });
       document.getElementById("pane-calc").classList.toggle("active", nextTab === "calc");
+      document.getElementById("pane-compare").classList.toggle("active", nextTab === "compare");
       document.getElementById("pane-optimize").classList.toggle("active", nextTab === "optimize");
       document.getElementById("pane-reports").classList.toggle("active", nextTab === "reports");
       window.MotionUI?.syncSegmentedThumb(document.querySelector(".nav-tabs"), false);
       window.MotionUI?.animateTabPane(document.getElementById(`pane-${nextTab}`), dir);
-      if (nextTab === "optimize") {
+      if (nextTab === "compare") {
+        renderABCompare();
+        renderSnapshots();
+      } else if (nextTab === "optimize") {
         window.MotionUI?.animateStaggerList(
           document.getElementById("all-cities-runway-grid"),
           ".grid-tile-btn",
@@ -2974,6 +3368,123 @@ window.FREEDOM_SHARE_CONFIG = {
 
     document.getElementById("btn-reset-state").addEventListener("click", resetStateToDefault);
     document.getElementById("btn-bar-reset").addEventListener("click", resetStateToDefault);
+
+    const langToggleBtn = document.getElementById("btn-lang-toggle");
+    if (langToggleBtn) {
+      langToggleBtn.addEventListener("click", () => {
+        I18N.toggleLang();
+        renderCityDropdowns();
+        populateABCitySelects();
+        syncABInputs();
+        updateAll();
+        renderABCompare();
+        renderSnapshots();
+        refreshDataFreshnessLabels();
+        window.MotionUI?.syncAllSegmentedThumbs(true);
+        showToast(I18N.isEn() ? "Switched to English (with USD equivalents)" : "已切换回中文显示");
+      });
+    }
+
+    document.getElementById("btn-save-snapshot").addEventListener("click", saveCurrentSnapshot);
+    document.getElementById("btn-save-snapshot-tab").addEventListener("click", saveCurrentSnapshot);
+    document.getElementById("btn-jump-ab-compare").addEventListener("click", () => {
+      window.MotionUI?.haptic(6);
+      applyABPreset("sync_current_a");
+      switchMainTab("compare");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    document.querySelectorAll("[data-ab-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => applyABPreset(btn.dataset.abPreset));
+    });
+
+    ["a", "b"].forEach((side) => {
+      const cEl = document.getElementById(`ab-${side}-city`);
+      const eEl = document.getElementById(`ab-${side}-exp`);
+      const hEl = document.getElementById(`ab-${side}-housing`);
+      const kEl = document.getElementById(`ab-${side}-child`);
+      const fEl = document.getElementById(`ab-${side}-formula`);
+      if (cEl) {
+        cEl.addEventListener("change", (e) => {
+          const { groupId, city } = findCitySpecById(e.target.value);
+          abState[side].groupId = groupId;
+          abState[side].cityId = city.id;
+          abState[side].monthlyExpense = city.monthlyExpense;
+          if (eEl) eEl.value = city.monthlyExpense;
+          renderABCompare();
+        });
+      }
+      if (eEl) {
+        eEl.addEventListener("input", (e) => {
+          abState[side].monthlyExpense = Math.max(500, Number(e.target.value) || 500);
+          renderABCompare();
+        });
+      }
+      if (hEl) {
+        hEl.addEventListener("change", (e) => {
+          abState[side].housingMode = e.target.value;
+          renderABCompare();
+        });
+      }
+      if (kEl) {
+        kEl.addEventListener("change", (e) => {
+          abState[side].childCount = Math.max(0, Number(e.target.value) || 0);
+          renderABCompare();
+        });
+      }
+      if (fEl) {
+        fEl.addEventListener("change", (e) => {
+          abState[side].formulaMode = e.target.value;
+          renderABCompare();
+        });
+      }
+    });
+
+    document.getElementById("btn-apply-plan-a").addEventListener("click", () => applyPlanToMain("a"));
+    document.getElementById("btn-apply-plan-b").addEventListener("click", () => applyPlanToMain("b"));
+
+    document.getElementById("snapshot-list").addEventListener("click", (e) => {
+      const loadBtn = e.target.closest("[data-snap-load]");
+      if (loadBtn) {
+        const s = snapshots.find((x) => x.id === loadBtn.dataset.snapLoad);
+        if (s && s.payload) {
+          Object.assign(state, s.payload);
+          syncInputsFromState();
+          switchMainTab("calc");
+          runCalculateAnimation();
+          showToast(I18N.isEn() ? "Snapshot loaded" : `已载入快照：${s.cityName}`);
+        }
+        return;
+      }
+      const aBtn = e.target.closest("[data-snap-a]");
+      if (aBtn) {
+        const s = snapshots.find((x) => x.id === aBtn.dataset.snapA);
+        if (s) {
+          abState.a = { groupId: s.groupId, cityId: s.cityId, monthlyExpense: s.monthlyExpense, housingMode: s.housingMode, childCount: s.childCount, formulaMode: s.formulaMode === "custom" ? "xiaolin_480" : s.formulaMode };
+          syncABInputs();
+          renderABCompare();
+          showToast(I18N.isEn() ? "Loaded into Plan A" : "已载入方案 A");
+        }
+        return;
+      }
+      const bBtn = e.target.closest("[data-snap-b]");
+      if (bBtn) {
+        const s = snapshots.find((x) => x.id === bBtn.dataset.snapB);
+        if (s) {
+          abState.b = { groupId: s.groupId, cityId: s.cityId, monthlyExpense: s.monthlyExpense, housingMode: s.housingMode, childCount: s.childCount, formulaMode: s.formulaMode === "custom" ? "xiaolin_480" : s.formulaMode };
+          syncABInputs();
+          renderABCompare();
+          showToast(I18N.isEn() ? "Loaded into Plan B" : "已载入方案 B");
+        }
+        return;
+      }
+      const delBtn = e.target.closest("[data-snap-del]");
+      if (delBtn) {
+        snapshots = snapshots.filter((x) => x.id !== delBtn.dataset.snapDel);
+        persistSnapshots();
+        renderSnapshots();
+      }
+    });
 
     document.getElementById("btn-calc-reveal").addEventListener("click", () => {
       window.MotionUI?.haptic(8);

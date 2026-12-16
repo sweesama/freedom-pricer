@@ -189,12 +189,12 @@ body {
   position: relative;
   z-index: 1;
   height: 32px;
-  padding: 0 16px;
+  padding: 0 12px;
   border: none;
   background: transparent;
   border-radius: 9px;
   font-family: var(--font-sans);
-  font-size: var(--text-control);
+  font-size: 13px;
   font-weight: 500;
   color: var(--ink-secondary);
   cursor: pointer;
@@ -217,13 +217,13 @@ body {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .btn-pill {
   height: 34px;
-  padding: 0 14px;
+  padding: 0 11px;
   border-radius: 10px;
   border: 1px solid var(--border-light);
   background: var(--bg-card);
@@ -2511,6 +2511,248 @@ number-flow {
 }
 
 /* ==========================================================================
+   8b. A/B 人生方案同屏对比 & 自由进度快照档案
+   ========================================================================== */
+.ab-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ab-diff-banner {
+  background: var(--accent-vermilion-soft);
+  border: 1px solid rgba(200, 67, 43, 0.24);
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-bottom: 16px;
+  line-height: 1.5;
+}
+
+.ab-diff-banner strong {
+  color: var(--accent-vermilion);
+}
+
+.ab-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.ab-plan-card {
+  background: var(--bg-page);
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.ab-plan-card.is-accent {
+  border-color: rgba(200, 67, 43, 0.3);
+  background: #FCF9F6;
+}
+
+.ab-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13.5px;
+}
+
+.ab-plan-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--ink-primary);
+  color: #FFFFFF;
+}
+
+.ab-plan-badge.is-accent {
+  background: var(--accent-vermilion);
+}
+
+.ab-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ab-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.ab-field-wide {
+  grid-column: 1 / -1;
+}
+
+.ab-input,
+.ab-form-grid .clean-select {
+  height: 36px;
+  border: 1px solid var(--border-light);
+  border-radius: 9px;
+  background: #FFFFFF;
+  color: var(--ink-primary);
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-family: var(--font-sans);
+  width: 100%;
+}
+
+.ab-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-light);
+  border-radius: 11px;
+  padding: 10px 12px;
+}
+
+.ab-kpi-cell {
+  min-width: 0;
+}
+
+.ab-kpi-lbl {
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.ab-kpi-val {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: -0.02em;
+}
+
+.ab-kpi-val.is-accent {
+  color: var(--accent-vermilion);
+}
+
+.ab-bars-wrap {
+  background: var(--bg-page);
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ab-bar-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ab-bar-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.ab-bar-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ab-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-well);
+  overflow: hidden;
+}
+
+.ab-bar-fill-a {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ink-primary);
+}
+
+.ab-bar-fill-b {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-vermilion);
+}
+
+.snapshot-delta-banner {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  padding: 11px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.snapshot-spark-wrap {
+  background: var(--bg-page);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.snapshot-spark-svg {
+  width: 100%;
+  height: 120px;
+  display: block;
+}
+
+.snapshot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.snapshot-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+}
+
+.snapshot-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.snapshot-meta {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+.snapshot-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
    9. 响应式适配
    ========================================================================== */
 @media (max-width: 760px) {
@@ -2583,8 +2825,25 @@ number-flow {
 
   .report-metrics-grid,
   .tc-bars-grid,
-  .feedback-btn-row {
+  .feedback-btn-row,
+  .ab-compare-grid {
     grid-template-columns: 1fr;
+  }
+
+  .nav-tabs {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-tab {
+    flex: 1 0 auto;
+    font-size: 12px;
+    padding: 0 10px;
   }
 
   .intro-helpers-row {
