@@ -11,6 +11,8 @@ const PUBLIC_FILES = [
   "404.html",
   "dashboard.html",
   "7f4c9a2e8b1d5f3a6e0c4b8d2a9f1e5c.txt",
+  "favicon.svg",
+  "favicon.ico",
   "_headers",
   "robots.txt",
   "sitemap.xml",

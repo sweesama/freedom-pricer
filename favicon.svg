@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="fpBg" x1="10" y1="2" x2="54" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#272420"/>
+      <stop offset="100%" stop-color="#131210"/>
+    </linearGradient>
+    <linearGradient id="fpRim" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="fpTag" x1="18" y1="14" x2="46" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDFBF7"/>
+      <stop offset="100%" stop-color="#EAE5DA"/>
+    </linearGradient>
+    <linearGradient id="fpSeal" x1="28" y1="16" x2="36" y2="25" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E4563B"/>
+      <stop offset="100%" stop-color="#B93922"/>
+    </linearGradient>
+  </defs>
+  <!-- Obsidian Squircle Backdrop -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#fpBg)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="url(#fpRim)" stroke-width="1.5"/>
+
+  <!-- Geometric Angled Price Tag (Chamfered Top + Vermilion Seal Eyelet + Swiss Ledger Ticks) -->
+  <g transform="rotate(42 32 32)">
+    <path d="M23.5 11.5 H40.5 L47.5 18.8 V49.5 C47.5 51.7 45.7 53.5 43.5 53.5 H20.5 C18.3 53.5 16.5 51.7 16.5 49.5 V18.8 L23.5 11.5 Z" fill="url(#fpTag)"/>
+    <path d="M23.8 12.2 H40.2 L46.8 19.1 V49.5 C46.8 51.3 45.3 52.8 43.5 52.8 H20.5 C18.7 52.8 17.2 51.3 17.2 49.5 V19.1 L23.8 12.2 Z" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1"/>
+    <!-- Vermilion Seal Eyelet -->
+    <circle cx="32" cy="21" r="4.5" fill="#181715" fill-opacity="0.14"/>
+    <circle cx="32" cy="20.7" r="4.1" fill="url(#fpSeal)"/>
+    <!-- Precision Ledger Ticks -->
+    <rect x="22.5" y="31.5" width="19" height="4.2" rx="2.1" fill="#181715"/>
+    <rect x="22.5" y="39.5" width="12.5" height="3.8" rx="1.9" fill="#C8432B"/>
+  </g>
+</svg>
