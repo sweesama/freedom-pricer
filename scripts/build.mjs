@@ -33,6 +33,8 @@ for (const rel of PUBLIC_FILES) {
   fs.copyFileSync(src, path.join(distDir, rel));
 }
 
+import { generateCityPages } from "./generate-city-pages.mjs";
+
 for (const dir of PUBLIC_DIRS) {
   const srcDir = path.join(rootDir, dir);
   if (!fs.existsSync(srcDir)) {
@@ -40,5 +42,7 @@ for (const dir of PUBLIC_DIRS) {
   }
   fs.cpSync(srcDir, path.join(distDir, dir), { recursive: true });
 }
+
+generateCityPages();
 
 console.log(`Built clean static bundle into ${distDir}`);

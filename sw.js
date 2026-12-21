@@ -1,4 +1,4 @@
-const CACHE_NAME = "freedom-pricer-v25";
+const CACHE_NAME = "freedom-pricer-v26";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -23,7 +23,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  if (req.mode === "navigate" || url.pathname === "/" || url.pathname.startsWith("/data/")) {
+  if (req.mode === "navigate" || url.pathname === "/" || url.pathname.startsWith("/city/") || url.pathname.startsWith("/data/")) {
     event.respondWith(
       fetch(req)
         .then((res) => {

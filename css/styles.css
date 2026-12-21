@@ -2433,6 +2433,36 @@ number-flow {
   gap: 8px;
 }
 
+.footer-city-links {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-bottom: 10px;
+  margin-bottom: 2px;
+  border-bottom: 1px dashed var(--border-light);
+}
+
+.footer-city-label {
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.footer-city-links a {
+  color: var(--ink-secondary);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--dur-ui) var(--ease-out-quart), border-color var(--dur-ui) var(--ease-out-quart);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .footer-city-links a:hover {
+    color: var(--accent-vermilion);
+    border-bottom-color: var(--accent-vermilion);
+  }
+}
+
 .toast-banner {
   position: fixed;
   bottom: 28px;
@@ -2844,6 +2874,10 @@ number-flow {
     flex: 1 0 auto;
     font-size: 12px;
     padding: 0 10px;
+  }
+
+  .intro-quick-try {
+    gap: 6px;
   }
 
   .intro-helpers-row {
@@ -3484,6 +3518,61 @@ number-flow {
   font-size: 13px;
   color: var(--ink-secondary);
   margin-top: 6px;
+}
+
+.intro-quick-try {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick-try-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.quick-try-chip {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-light);
+  background: #FFFFFF;
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform var(--dur-press) var(--ease-out-quart),
+    background-color var(--dur-ui) var(--ease-out-quart),
+    border-color var(--dur-ui) var(--ease-out-quart),
+    color var(--dur-ui) var(--ease-out-quart);
+}
+
+.quick-try-chip.is-primary {
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  border-color: var(--ink-primary);
+}
+
+.quick-try-chip:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .quick-try-chip:hover {
+    border-color: var(--accent-vermilion);
+    color: var(--accent-vermilion);
+  }
+  .quick-try-chip.is-primary:hover {
+    background: var(--accent-vermilion);
+    border-color: var(--accent-vermilion);
+    color: #FFFFFF;
+  }
 }
 
 .intro-helpers-row {

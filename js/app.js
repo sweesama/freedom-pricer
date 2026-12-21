@@ -711,6 +711,39 @@ window.FREEDOM_SHARE_CONFIG = {
       setTimeout(() => {
         document.getElementById("result-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 160);
+    } else if (!loadedFromShare && window.__FP_PUBLIC_PRESET__) {
+      const pubPreset = window.__FP_PUBLIC_PRESET__;
+      window.__FP_PUBLIC_PRESET__ = null;
+      const found = CALC.findCity("", pubPreset.cityId);
+      if (found && found.city) {
+        state.groupId = found.group.id;
+        state.cityId = found.city.id;
+        state.customCityName = "";
+        state.isCitySkipped = false;
+        state.monthlyExpense = found.city.monthlyExpense;
+        state.housePriceWan = found.city.housePriceWan;
+        state.monthlyRent = found.city.monthlyRent;
+        state.childCostWan = found.city.childCostWan;
+        state.medicalReserveWan = found.city.medicalReserveWan;
+        syncInputsFromState();
+        updateAll();
+        if (pubPreset.tab === "compare") {
+          abState.b.groupId = found.group.id;
+          abState.b.cityId = found.city.id;
+          abState.b.monthlyExpense = found.city.monthlyExpense;
+          abState.b.housingMode = "rent";
+          abState.b.childCount = 0;
+          abState.b.formulaMode = "die_with_zero";
+          syncABInputs();
+          switchMainTab("compare");
+          renderABCompare();
+        } else if (pubPreset.tab === "optimize") {
+          switchMainTab("optimize");
+        } else if (pubPreset.auto === "1") {
+          runCalculateAnimation({ noScroll: true });
+          showToast(`已载入「${found.city.name}」统计公报基准并完成测算`);
+        }
+      }
     } else if (state.isCalculated && lastResult) {
       lastRevealedTargetWan = lastResult.totalWan;
       lastRevealedRunwayYears = lastResult.runway.investYears;
@@ -3632,6 +3665,45 @@ window.FREEDOM_SHARE_CONFIG = {
       syncInputsFromState();
       updateAll();
     });
+
+    const quickTryEl = document.getElementById("intro-quick-try");
+    if (quickTryEl) {
+      quickTryEl.addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-quick-try]");
+        if (!chip) return;
+        const kind = chip.dataset.quickTry;
+        window.MotionUI?.haptic(6);
+        const prevWan = state.isCalculated && lastResult ? lastRevealedTargetWan : 0;
+        const prevYears = state.isCalculated && lastResult ? lastRevealedRunwayYears : 0;
+        if (kind === "dali_rent") {
+          const found = CALC.findCity("cn_retire_town", "dali");
+          state.groupId = found.group.id;
+          state.cityId = found.city.id;
+          state.customCityName = "";
+          state.isCitySkipped = false;
+          state.coreMode = "target";
+          state.householdType = "solo";
+          state.monthlyExpense = found.city.monthlyExpense;
+          state.housingMode = "rent";
+          state.monthlyRent = found.city.monthlyRent;
+          state.childCount = 0;
+          state.childMarriageWan = 0;
+          state.marriagePanelOpen = false;
+          state.medicalReserveWan = found.city.medicalReserveWan;
+          state.formulaMode = "die_with_zero";
+          state.activePersona = "";
+          activeDrawer = "";
+          syncInputsFromState();
+        } else if (kind === "runway_100") {
+          state.coreMode = "runway";
+          state.currentSavingsWan = 100;
+          state.activePersona = "";
+          activeDrawer = "";
+          syncInputsFromState();
+        }
+        runCalculateAnimation({ fromTargetWan: prevWan, fromRunwayYears: prevYears });
+      });
+    }
 
     switchMainTab = (nextTab) => {
       if (!nextTab || currentTab === nextTab) return;
