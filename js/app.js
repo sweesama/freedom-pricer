@@ -285,8 +285,51 @@ window.FREEDOM_SHARE_CONFIG = {
   let communityStats = null;
   let lastTrackedCalcSig = "";
 
-  const CANVAS_SERIF = "'Noto Serif SC', 'Songti SC', 'STSong', 'Source Han Serif SC', 'SimSun', Georgia, serif";
+  const CANVAS_SERIF = "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STZhongsong', 'STSong', Georgia, serif";
+  const CANVAS_DISPLAY_NUM = "'Playfair Display', 'Georgia', serif";
   const CANVAS_SANS = "'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif";
+  const POSTER_PLATE_CACHE = new Map();
+
+  function loadPosterPlateImage(src) {
+    if (POSTER_PLATE_CACHE.has(src)) return POSTER_PLATE_CACHE.get(src);
+    const p = new Promise((resolve) => {
+      try {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      } catch (_) {
+        resolve(null);
+      }
+    });
+    POSTER_PLATE_CACHE.set(src, p);
+    return p;
+  }
+
+  function drawGuillocheWaves(ctx, x, y, w, h, strokeStyle = "rgba(214, 184, 118, 0.14)") {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = 0.85;
+    for (let i = 0; i < 16; i++) {
+      ctx.beginPath();
+      const baseY = y + h * 0.25 + i * 16;
+      for (let px = x - 10; px <= x + w + 10; px += 12) {
+        const t = (px - x) / w;
+        const wy =
+          baseY +
+          Math.sin(t * Math.PI * 2.2 + i * 0.34) * 34 +
+          Math.cos(t * Math.PI * 4.4 - i * 0.2) * 14;
+        if (px === x - 10) ctx.moveTo(px, wy);
+        else ctx.lineTo(px, wy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   function updateCaretLabel(caretEl, text, isOpen) {
     if (!caretEl) return;
@@ -2570,13 +2613,13 @@ window.FREEDOM_SHARE_CONFIG = {
       </div>
     `;
 
-    // 版式一：自由日报（双框大报 + 刊头双线 + 头版双栏核心大数卡 + 账本分栏）
+    // 版式一：自由日报（真实棉浆新闻纸 + 56/44 瑞士不对称大报开本）
     if (state.posterStyle === "daily_paper") {
       area.innerHTML = `
         <div class="poster-style-paper tabular-nums">
           <div class="paper-inner-frame">
             <div class="paper-meta">
-              <span>特刊号 · ${rk.runwayRank.level}</span>
+              <span>特刊 · ${rk.runwayRank.level}</span>
               <span>${metaText}</span>
             </div>
             <div class="paper-masthead">自由日报</div>
@@ -2586,23 +2629,18 @@ window.FREEDOM_SHARE_CONFIG = {
               <span>头版鉴定</span>
             </div>
 
-            <div class="paper-headline">${formatPaperHeadlineHtml(currentQuote.headline)}</div>
-
-            <div class="paper-feature-grid">
-              <div class="paper-lead">${currentQuote.text}</div>
-              <div class="paper-hero-box">
+            <div class="paper-spread-grid">
+              <div class="paper-spread-left">
                 <div class="paper-hero-eyebrow">${heroMetric.label}</div>
                 <div class="paper-hero-num">${heroMetric.num}<span>${heroMetric.unit}</span></div>
+                <div class="paper-hero-rule"></div>
                 <div class="paper-hero-sub">${heroMetric.sub}</div>
               </div>
-            </div>
-
-            <div class="paper-rank-box">
-              <div>
-                <div style="font-size:10px;color:#635F58;font-weight:700;letter-spacing:0.08em;">当前躺平段位</div>
-                <div style="font-size:14.5px;font-weight:900;color:#1D1B18;margin-top:2px;">${rk.runwayRank.title}</div>
+              <div class="paper-spread-right">
+                <div class="paper-headline">${formatPaperHeadlineHtml(currentQuote.headline)}</div>
+                <div class="paper-lead">${currentQuote.text}</div>
+                <div class="paper-rank-line">${rk.runwayRank.level} · ${rk.sealText} ｜ ${rk.runwayRank.title}</div>
               </div>
-              <span class="paper-rank-badge">${rk.runwayRank.level} · ${rk.sealText}</span>
             </div>
 
             ${statsLedgerHtml("theme-paper")}
@@ -2613,69 +2651,46 @@ window.FREEDOM_SHARE_CONFIG = {
       return;
     }
 
-    // 版式二：典藏集换卡（深胡桃阴影 + 香槟拉丝金框 + 标尺点阵标本窗 + 精致规格栏）
+    // 版式二：黑金典藏卡（黑曜石矿面底 + 香槟金细框 + 发光大数 + 精密刻度尺）
     if (state.posterStyle === "trading_card") {
-      const bar1Label = opts.showBeat ? "全国同龄击败率" : "余生寿命覆盖";
-      const bar1Val = opts.showBeat ? `${rk.beatRunwayPct}%` : `${rw.lifeCoveragePct}%`;
-      const bar1Pct = opts.showBeat ? rk.beatRunwayPct : rw.lifeCoveragePct;
-
-      const bar2Label = "目标本金进度";
-      const bar2Val = `${rk.progressPct}%`;
-      const bar2Pct = rk.progressPct;
       const rulerPct = Math.max(4, Math.min(100, rw.lifeCoveragePct || 0));
-
       area.innerHTML = `
         <div class="poster-style-card tabular-nums">
-          <div class="tc-gold-frame">
-            <div class="tc-inner-core">
-              <div class="tc-header">
-                <div>
-                  <div class="tc-eyebrow">EDITION 2026 · FREEDOM PRICER</div>
-                  <div class="tc-card-title">${rk.runwayRank.title}</div>
-                  <div class="tc-card-sub">${metaText} · 典藏档案卡</div>
-                </div>
-                <span class="tc-rarity-badge">${rk.runwayRank.level} · ${rk.sealText}</span>
-              </div>
-
-              <div class="tc-dot-window">
-                <div class="tc-quote-headline">${currentQuote.headline}</div>
-                <div class="tc-quote-body">${currentQuote.text}</div>
-                <div class="tc-specimen-row">
-                  <div>
-                    <div class="tc-spec-label">${heroMetric.label}</div>
-                    <div class="tc-spec-val">${heroMetric.num}<span>${heroMetric.unit}</span></div>
-                  </div>
-                  <div class="tc-spec-ruler-wrap">
-                    <div class="tc-spec-ruler-top">
-                      <span>人生自由刻度</span>
-                      <span>${opts.showMeta ? `覆盖余生 ${rw.lifeCoveragePct}%` : `${rk.runwayRank.level}`}</span>
-                    </div>
-                    <div class="tc-spec-ruler-track"><i style="width:${rulerPct}%;"></i></div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="tc-bars-grid">
-                <div>
-                  <div class="tc-bar-item-top"><span>${bar1Label}</span><span>${bar1Val}</span></div>
-                  <div class="tc-bar-track"><i style="width:${Math.max(4, bar1Pct)}%;"></i></div>
-                </div>
-                <div>
-                  <div class="tc-bar-item-top"><span>${bar2Label}</span><span>${bar2Val}</span></div>
-                  <div class="tc-bar-track"><i style="width:${Math.max(4, bar2Pct)}%;background:#C8432B;"></i></div>
-                </div>
-              </div>
-
-              ${statsLedgerHtml("theme-card")}
-              ${qrFooterHtml}
+          <div class="tc-obsidian-frame">
+            <div class="tc-top-bar">
+              <span class="tc-eyebrow">ARCHIVE EDITION 2026 · ${metaText}</span>
+              <span class="tc-rarity-tag">${rk.runwayRank.level} · ${rk.sealText}</span>
             </div>
+
+            <div class="tc-centerpiece">
+              <div class="tc-hero-label">${heroMetric.label}</div>
+              <div class="tc-hero-num">${heroMetric.num}<span>${heroMetric.unit}</span></div>
+            </div>
+
+            <div class="tc-ruler-bar">
+              <div class="tc-ruler-top">
+                <span>人生自由刻度 · ${res.currentAge}→${res.lifeExpectancy}岁</span>
+                <span>${opts.showMeta ? `覆盖余生 ${rw.lifeCoveragePct}%` : `${rk.runwayRank.level}`}</span>
+              </div>
+              <div class="tc-ruler-track"><i style="width:${rulerPct}%;"></i></div>
+            </div>
+
+            <div class="tc-quote-block">
+              <div class="tc-quote-headline">${currentQuote.headline}</div>
+              <div class="tc-quote-body">${currentQuote.text}</div>
+              <div class="tc-rank-line">${rk.runwayRank.title}</div>
+            </div>
+
+            ${statsLedgerHtml("theme-card")}
+            ${qrFooterHtml}
           </div>
         </div>
       `;
       return;
     }
 
-    // 版式三：留白朱印签（右：乌丝栏竖排主标题+纵中横数字 / 左：清爽横排读物+石刻朱砂印）
+    // 版式三：宣纸朱印签（真实手作桑皮宣纸 + 淡墨远山 + 原研哉画廊留白）
+    const colophonLine = statItems.map((st) => `${st.label} ${st.val}`).join("　/　");
     area.innerHTML = `
       <div class="poster-style-vertical tabular-nums">
         <div class="v-inner-frame">
@@ -2705,7 +2720,7 @@ window.FREEDOM_SHARE_CONFIG = {
             </div>
           </div>
 
-          ${statsLedgerHtml("theme-vertical")}
+          ${colophonLine ? `<div class="v-colophon-line">${colophonLine}</div>` : ""}
           ${qrFooterHtml}
         </div>
       </div>
@@ -2855,6 +2870,27 @@ window.FREEDOM_SHARE_CONFIG = {
     return wrapCanvasText(ctx, raw, maxWidth);
   }
 
+  function wrapCanvasBalancedLead(ctx, text, maxWidth) {
+    const raw = String(text || "").trim();
+    if (!raw) return [];
+    const parts = raw
+      .split(/(?<=，)/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 1) {
+      const lines = [];
+      parts.forEach((part) => {
+        if (ctx.measureText(part).width <= maxWidth) {
+          lines.push(part);
+        } else {
+          wrapCanvasText(ctx, part, maxWidth).forEach((ln) => lines.push(ln));
+        }
+      });
+      return lines;
+    }
+    return wrapCanvasText(ctx, raw, maxWidth);
+  }
+
   function wrapCanvasText(ctx, text, maxWidth) {
     const noLineStart = new Set(["，", "。", "、", "；", "：", "！", "？", "）", "》", "」", "』", "”", "%", ".", ",", ")", "]", "…"]);
     const noLineEnd = new Set(["（", "《", "「", "『", "“", "(", "["]);
@@ -2909,38 +2945,42 @@ window.FREEDOM_SHARE_CONFIG = {
     }
   }
 
-  // Canvas 通用工具：石刻双框朱砂印章
-  function drawCanvasCinnabarSeal(ctx, x, y, size, sealText) {
+  // Canvas 通用工具：石刻双框朱砂印章（支持 multiply 印泥融纸质感）
+  function drawCanvasCinnabarSeal(ctx, x, y, size, sealText, useMultiply = false) {
+    ctx.save();
+    if (useMultiply) ctx.globalCompositeOperation = "multiply";
     const grad = ctx.createLinearGradient(x, y, x + size, y + size);
-    grad.addColorStop(0, "#B73620");
+    grad.addColorStop(0, "#B8341E");
     grad.addColorStop(0.5, "#C8432B");
-    grad.addColorStop(1, "#A82F1B");
+    grad.addColorStop(1, "#A02914");
     ctx.fillStyle = grad;
-    roundRectPath(ctx, x, y, size, size, 6);
+    roundRectPath(ctx, x, y, size, size, 5);
     ctx.fill();
 
-    // 内框刻线
-    ctx.strokeStyle = "rgba(248, 233, 226, 0.72)";
+    // 刻线内框
+    ctx.strokeStyle = "rgba(250, 240, 232, 0.78)";
     ctx.lineWidth = 2;
-    roundRectPath(ctx, x + 6, y + 6, size - 12, size - 12, 3);
+    roundRectPath(ctx, x + 6, y + 6, size - 12, size - 12, 2);
     ctx.stroke();
 
-    // 轻微石印做旧斑点
-    for (let i = 0; i < 42; i++) {
-      const sx = x + 4 + ((i * 29) % Math.max(1, size - 8));
-      const sy = y + 4 + ((i * 43) % Math.max(1, size - 8));
-      ctx.fillStyle = i % 3 === 0 ? "rgba(247, 244, 236, 0.16)" : "rgba(120, 24, 12, 0.14)";
-      ctx.fillRect(sx, sy, 2, 2);
+    // 印泥微粒做旧质感
+    ctx.globalCompositeOperation = "source-over";
+    for (let i = 0; i < 64; i++) {
+      const sx = x + 3 + ((i * 29 + 7) % Math.max(1, size - 6));
+      const sy = y + 3 + ((i * 43 + 11) % Math.max(1, size - 6));
+      ctx.fillStyle = i % 3 === 0 ? "rgba(246, 242, 232, 0.24)" : "rgba(110, 20, 8, 0.14)";
+      ctx.fillRect(sx, sy, 2, i % 4 === 0 ? 1 : 2);
     }
 
     const ch1 = (sealText && sealText[0]) || "自";
     const ch2 = (sealText && sealText[1]) || "由";
     ctx.fillStyle = "#FAF0E9";
-    ctx.font = `900 ${Math.round(size * 0.36)}px ${CANVAS_SERIF}`;
+    ctx.font = `900 ${Math.round(size * 0.37)}px ${CANVAS_SERIF}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(ch1, x + size / 2, y + size * 0.33);
     ctx.fillText(ch2, x + size / 2, y + size * 0.69);
+    ctx.restore();
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = "left";
   }
@@ -2982,14 +3022,14 @@ window.FREEDOM_SHARE_CONFIG = {
           y = startY;
         }
         if (isNum) {
-          const numScale = tok.length >= 5 ? 0.44 : tok.length === 4 ? 0.52 : tok.length === 3 ? 0.6 : 0.68;
-          ctx.font = `700 ${Math.round(fontSize * numScale)}px ${CANVAS_SANS}`;
-          ctx.fillText(tok, curX, y - Math.round(fontSize * 0.08));
-          y += step * 1.02;
+          const numScale = tok.length >= 5 ? 0.48 : tok.length === 4 ? 0.62 : tok.length === 3 ? 0.70 : 0.78;
+          ctx.font = `900 ${Math.round(fontSize * numScale)}px ${CANVAS_DISPLAY_NUM}`;
+          ctx.fillText(tok, curX, y - Math.round(fontSize * 0.12) + Math.round(step * 0.14));
+          y += step * 0.78;
         } else if (punctShift.has(tok)) {
           ctx.font = `900 ${fontSize}px ${CANVAS_SERIF}`;
-          ctx.fillText(tok, curX + Math.round(fontSize * 0.3), y - Math.round(fontSize * 0.24));
-          y += step * 0.58;
+          ctx.fillText(tok, curX + Math.round(fontSize * 0.30), y - Math.round(fontSize * 0.30));
+          y += step * 0.56;
         } else {
           ctx.font = `900 ${fontSize}px ${CANVAS_SERIF}`;
           ctx.fillText(tok, curX, y);
@@ -3024,13 +3064,13 @@ window.FREEDOM_SHARE_CONFIG = {
     ctx.closePath();
   }
 
-  // Canvas 通用工具：绘制底部真实可扫二维码与引流区（默认与 SVG 预览同源，严格仅指向工具首页）
-  function drawCanvasQrFooter(ctx, xStart, yStart, width, textColor, subColor, qrUrl, isCalcQr = false) {
-    ctx.fillStyle = textColor;
-    ctx.fillRect(xStart, yStart, width, 2.5);
+  // Canvas 通用工具：绘制底部版尾与高对比度可扫二维码
+  function drawCanvasQrFooter(ctx, xStart, yStart, width, textColor, subColor, qrUrl, isCalcQr = false, ruleColor = null, darkMode = false) {
+    ctx.fillStyle = ruleColor || textColor;
+    ctx.fillRect(xStart, yStart, width, darkMode ? 1.2 : 1.5);
 
     ctx.fillStyle = textColor;
-    ctx.font = `900 23px ${CANVAS_SANS}`;
+    ctx.font = `700 22px ${CANVAS_SANS}`;
     ctx.fillText(
       isCalcQr ? "扫码查看这份测算方案 · 自由标价器" : "搜「自由标价器」或扫码 · 自己测一测能躺平多少年",
       xStart,
@@ -3038,21 +3078,20 @@ window.FREEDOM_SHARE_CONFIG = {
     );
 
     ctx.fillStyle = subColor;
-    ctx.font = `500 18.5px ${CANVAS_SANS}`;
+    ctx.font = `500 18px ${CANVAS_SANS}`;
     ctx.fillText(
       isCalcQr ? "已附带发送方主动确认公开的测算参数" : "ziyouce.com · 打开即自测，不含个人测算数据",
       xStart,
       yStart + 86
     );
 
-    // 标准 QR Code 绘制（加大尺寸与白边 Quiet Zone，扫码容错更高）
-    const qrBox = 120;
+    const qrBox = 122;
     const qrX = xStart + width - qrBox;
-    const qrY = yStart + 12;
+    const qrY = yStart + 14;
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(qrX, qrY, qrBox, qrBox);
-    ctx.strokeStyle = "#181715";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = darkMode ? "rgba(255,255,255,0.9)" : "#1A1815";
+    ctx.lineWidth = darkMode ? 1 : 1.5;
     ctx.strokeRect(qrX, qrY, qrBox, qrBox);
 
     if (typeof window.MiniQR !== "undefined") {
@@ -3075,77 +3114,96 @@ window.FREEDOM_SHARE_CONFIG = {
     }
   }
 
-  // Canvas 通用工具：按版式气质绘制印刷级分栏数据账本（告别圆角 SaaS 小白盒）
+  // Canvas 通用工具：开放式印刷分栏数据账本（Financial Times / 典藏年鉴风格）
   function drawCanvasEditorialStats(ctx, statItems, x, y, totalWidth, theme) {
     if (!statItems || statItems.length === 0) return;
-    const rowH = theme === "card" ? 104 : 106;
+    const rowH = 112;
     const colW = totalWidth / statItems.length;
 
     if (theme === "paper") {
-      ctx.fillStyle = "#1D1B18";
-      ctx.fillRect(x, y, totalWidth, 2.5);
-      ctx.fillRect(x, y + 6, totalWidth, 1);
-      ctx.fillRect(x, y + rowH, totalWidth, 2);
+      ctx.fillStyle = "#1A1815";
+      ctx.fillRect(x, y, totalWidth, 2);
+      ctx.fillRect(x, y + 5, totalWidth, 0.8);
+      ctx.fillRect(x, y + rowH, totalWidth, 1);
       statItems.forEach((st, idx) => {
         const cx = x + idx * colW;
         if (idx > 0) {
-          ctx.fillStyle = "rgba(29,27,24,0.2)";
-          ctx.fillRect(cx, y + 18, 1, rowH - 30);
+          ctx.fillStyle = "rgba(26,24,21,0.22)";
+          ctx.fillRect(cx, y + 20, 1, rowH - 36);
         }
-        ctx.fillStyle = "#635F58";
+        const padX = idx === 0 ? 4 : 24;
+        ctx.fillStyle = "#635D53";
         ctx.font = `600 17px ${CANVAS_SANS}`;
-        ctx.fillText(st.label, cx + (idx === 0 ? 4 : 20), y + 40);
-        ctx.fillStyle = "#1D1B18";
-        ctx.font = `900 36px ${CANVAS_SERIF}`;
-        ctx.fillText(st.val, cx + (idx === 0 ? 4 : 20), y + 86);
+        ctx.fillText(st.label, cx + padX, y + 40);
+        ctx.fillStyle = "#1A1815";
+        ctx.font = `900 40px ${CANVAS_DISPLAY_NUM}`;
+        const m = String(st.val).match(/^([¥$]?\d+(?:\.\d+)?)(.*)$/);
+        if (m) {
+          ctx.fillText(m[1], cx + padX, y + 90);
+          const w1 = ctx.measureText(m[1]).width;
+          ctx.font = `700 22px ${CANVAS_SERIF}`;
+          ctx.fillStyle = "#B8341E";
+          ctx.fillText(m[2].trim(), cx + padX + w1 + 5, y + 88);
+        } else {
+          ctx.font = `900 34px ${CANVAS_SERIF}`;
+          ctx.fillText(st.val, cx + padX, y + 88);
+        }
       });
       return;
     }
 
     if (theme === "card") {
-      ctx.fillStyle = "#F5F0E4";
-      roundRectPath(ctx, x, y, totalWidth, rowH, 10);
-      ctx.fill();
-      ctx.strokeStyle = "#DDD1B8";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      ctx.fillStyle = "rgba(213,183,116,0.34)";
+      ctx.fillRect(x, y, totalWidth, 1);
+      ctx.fillRect(x, y + rowH, totalWidth, 1);
       statItems.forEach((st, idx) => {
         const cx = x + idx * colW;
         if (idx > 0) {
-          ctx.fillStyle = "#DDD1B8";
-          ctx.fillRect(cx, y + 18, 1, rowH - 36);
+          ctx.fillStyle = "rgba(213,183,116,0.24)";
+          ctx.fillRect(cx, y + 20, 1, rowH - 40);
         }
-        ctx.fillStyle = "#766D5B";
-        ctx.font = `600 17px ${CANVAS_SANS}`;
-        ctx.fillText(st.label, cx + 22, y + 38);
-        ctx.fillStyle = "#181715";
-        ctx.font = `800 34px ${CANVAS_SANS}`;
-        ctx.fillText(st.val, cx + 22, y + 82);
+        const padX = idx === 0 ? 6 : 24;
+        ctx.fillStyle = "#A9A091";
+        ctx.font = `500 16px ${CANVAS_SANS}`;
+        ctx.fillText(st.label, cx + padX, y + 40);
+        ctx.fillStyle = "#F4EFE4";
+        ctx.font = `900 38px ${CANVAS_DISPLAY_NUM}`;
+        const m = String(st.val).match(/^([¥$]?\d+(?:\.\d+)?)(.*)$/);
+        if (m) {
+          ctx.fillText(m[1], cx + padX, y + 88);
+          const w1 = ctx.measureText(m[1]).width;
+          ctx.font = `600 20px ${CANVAS_SERIF}`;
+          ctx.fillStyle = "#D5B774";
+          ctx.fillText(m[2].trim(), cx + padX + w1 + 5, y + 86);
+        } else {
+          ctx.font = `700 32px ${CANVAS_SERIF}`;
+          ctx.fillText(st.val, cx + padX, y + 86);
+        }
       });
       return;
     }
 
-    // vertical fine-art hairline ledger
-    ctx.fillStyle = "#CFC8BA";
+    // vertical gallery hairline ledger
+    ctx.fillStyle = "rgba(120,112,98,0.3)";
     ctx.fillRect(x, y, totalWidth, 1);
-    ctx.fillRect(x, y + rowH, totalWidth, 1);
     statItems.forEach((st, idx) => {
       const cx = x + idx * colW;
       if (idx > 0) {
-        ctx.fillStyle = "#DCD5C7";
+        ctx.fillStyle = "rgba(120,112,98,0.22)";
         ctx.fillRect(cx, y + 20, 1, rowH - 40);
       }
-      ctx.fillStyle = "#787166";
-      ctx.font = `500 17px ${CANVAS_SERIF}`;
-      ctx.fillText(st.label, cx + (idx === 0 ? 4 : 22), y + 38);
-      ctx.fillStyle = "#181715";
-      ctx.font = `900 34px ${CANVAS_SERIF}`;
-      ctx.fillText(st.val, cx + (idx === 0 ? 4 : 22), y + 84);
+      const padX = idx === 0 ? 0 : 24;
+      ctx.fillStyle = "#746D61";
+      ctx.font = `500 16px ${CANVAS_SERIF}`;
+      ctx.fillText(st.label, cx + padX, y + 42);
+      ctx.fillStyle = "#1B1916";
+      ctx.font = `900 36px ${CANVAS_DISPLAY_NUM}`;
+      ctx.fillText(st.val, cx + padX, y + 86);
     });
   }
 
-  // 使用 HTML5 Canvas 导出 900×1200 (3:4 黄金竖版) 印刷级高清 PNG 海报
-  function downloadPosterPng() {
+  // 使用 HTML5 Canvas + 真实印刷摄影底版导出 900×1200 (3:4 黄金竖版) 工作室级高清 PNG
+  async function downloadPosterPng() {
     if (!lastResult) return;
     const res = lastResult;
     const rw = res.runway;
@@ -3160,6 +3218,19 @@ window.FREEDOM_SHARE_CONFIG = {
     const shareSeed = getActivePosterQrUrl();
     const isCalcQr = posterQrMode === "calc" && Boolean(posterCustomQrUrl);
 
+    if (document.fonts && typeof document.fonts.ready === "object") {
+      try {
+        await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 800))]);
+      } catch (_) {}
+    }
+
+    const plateMap = {
+      daily_paper: "assets/posters/plate-paper.jpg",
+      trading_card: "assets/posters/plate-obsidian.jpg",
+      blank_vertical: "assets/posters/plate-washi.jpg"
+    };
+    const plateImg = await loadPosterPlateImage(plateMap[state.posterStyle] || plateMap.daily_paper);
+
     const canvas = document.createElement("canvas");
     const W = 900;
     const H = 1200;
@@ -3168,183 +3239,149 @@ window.FREEDOM_SHARE_CONFIG = {
     const ctx = canvas.getContext("2d");
 
     if (state.posterStyle === "daily_paper") {
-      // ---------- 版式一：自由日报（双框大报 + 头版双栏核心数） ----------
-      ctx.fillStyle = "#F3EEE2";
-      ctx.fillRect(0, 0, W, H);
-      drawPaperTexture(ctx, W, H, "rgba(24,23,21,0.032)", "rgba(255,255,255,0.07)", 2600);
+      // ---------- 版式一：自由日报（真实棉浆新闻纸 + 56/44 瑞士不对称大报开本） ----------
+      if (plateImg) {
+        ctx.drawImage(plateImg, 0, 0, W, H);
+      } else {
+        ctx.fillStyle = "#F2ECE0";
+        ctx.fillRect(0, 0, W, H);
+      }
 
-      // 双框报版边线
-      ctx.strokeStyle = "#1D1B18";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(32, 32, W - 64, H - 64);
-      ctx.strokeStyle = "rgba(29,27,24,0.45)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(42, 42, W - 84, H - 84);
+      // 极简单线报版裁切框
+      ctx.strokeStyle = "rgba(26, 24, 21, 0.72)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(30, 30, W - 60, H - 60);
 
-      // 刊头元信息
-      ctx.fillStyle = "#5C574F";
-      ctx.font = `700 19px ${CANVAS_SANS}`;
-      ctx.fillText(`特刊号 · ${rk.runwayRank.level}`, 70, 88);
-      ctx.textAlign = "right";
-      ctx.fillText(metaText, W - 70, 88);
-      ctx.textAlign = "left";
-
-      // 宋体刊头大字
-      ctx.fillStyle = "#1D1B18";
-      ctx.font = `900 78px ${CANVAS_SERIF}`;
-      ctx.textAlign = "center";
-      ctx.fillText("自   由   日   报", W / 2, 178);
-      ctx.textAlign = "left";
-
-      // 刊头双线
-      ctx.fillStyle = "#1D1B18";
-      ctx.fillRect(70, 206, W - 140, 5);
-      ctx.fillRect(70, 215, W - 140, 1.5);
-
-      ctx.fillStyle = "#5C574F";
-      ctx.font = "600 17px Georgia, serif";
-      ctx.fillText("THE FREEDOM PRICER DAILY  ·  VOL.2026", 70, 245);
-      ctx.textAlign = "right";
+      // 报耳信息
+      ctx.fillStyle = "#5C564C";
       ctx.font = `700 17px ${CANVAS_SANS}`;
-      ctx.fillText("头版鉴定", W - 70, 245);
+      ctx.fillText(`特刊 · ${rk.runwayRank.level}`, 68, 86);
+      ctx.textAlign = "right";
+      ctx.fillText(metaText, W - 68, 86);
       ctx.textAlign = "left";
 
-      ctx.fillStyle = "#1D1B18";
-      ctx.fillRect(70, 263, W - 140, 2);
+      // 刊头大字（重磅衬线）
+      ctx.fillStyle = "#1A1815";
+      ctx.font = `900 84px ${CANVAS_SERIF}`;
+      ctx.textAlign = "center";
+      ctx.fillText("自   由   日   报", W / 2, 186);
+      ctx.textAlign = "left";
 
-      // 智能避头尾头条（逗号对称断句 + 暖黄荧光笔高亮）
-      ctx.font = `900 44px ${CANVAS_SERIF}`;
-      const hLines = wrapCanvasHeadline(ctx, currentQuote.headline, W - 140);
-      let yPos = 340;
-      hLines.forEach((ln) => {
+      // 报版双横线
+      ctx.fillStyle = "#1A1815";
+      ctx.fillRect(68, 216, W - 136, 4);
+      ctx.fillRect(68, 224, W - 136, 1.2);
+
+      ctx.fillStyle = "#5A5349";
+      ctx.font = `600 16px ${CANVAS_DISPLAY_NUM}`;
+      ctx.fillText("THE FREEDOM PRICER DAILY  ·  VOL. 2026", 68, 254);
+      ctx.textAlign = "right";
+      ctx.font = `700 16px ${CANVAS_SANS}`;
+      ctx.fillText("头 版 鉴 定", W - 68, 254);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = "rgba(26,24,21,0.45)";
+      ctx.fillRect(68, 272, W - 136, 1.2);
+
+      // 瑞士不对称双栏主视觉（左：巨幅 Playfair Display 主数字 / 右：头版标题+导语+朱砂段位线）
+      const spreadY = 330;
+      const splitX = 468;
+
+      ctx.fillStyle = "#635D53";
+      ctx.font = `700 18px ${CANVAS_SANS}`;
+      ctx.fillText(heroMetric.label, 68, spreadY + 52);
+
+      ctx.fillStyle = "#1A1815";
+      ctx.font = `900 140px ${CANVAS_DISPLAY_NUM}`;
+      ctx.fillText(heroMetric.num, 62, spreadY + 204);
+      const bigW = ctx.measureText(heroMetric.num).width;
+      ctx.fillStyle = "#B8341E";
+      ctx.font = `700 44px ${CANVAS_SERIF}`;
+      ctx.fillText(heroMetric.unit, Math.min(splitX - 58, 72 + bigW), spreadY + 198);
+
+      ctx.fillStyle = "#B8341E";
+      ctx.fillRect(68, spreadY + 244, 56, 4);
+
+      ctx.fillStyle = "#4D473F";
+      ctx.font = `500 22px ${CANVAS_SERIF}`;
+      const capLines = wrapCanvasText(ctx, heroMetric.sub, splitX - 102);
+      capLines.slice(0, 2).forEach((ln, i) => {
+        ctx.fillText(ln, 68, spreadY + 294 + i * 34);
+      });
+
+      // 中间竖向分割细线
+      ctx.fillStyle = "rgba(26,24,21,0.26)";
+      ctx.fillRect(splitX, spreadY + 12, 1, 392);
+
+      // 右栏：社论头条 + 暖黄高亮 + 导语 + 段位落款
+      const rx = splitX + 34;
+      const rwCol = W - 68 - rx;
+      ctx.font = `900 34px ${CANVAS_SERIF}`;
+      const rhLines = wrapCanvasHeadline(ctx, currentQuote.headline, rwCol);
+      let hy = spreadY + 62;
+      rhLines.slice(0, 3).forEach((ln) => {
         const hlRe = /\d+(?:[.,]\d+)*\s*[万%年天岁倍]+/g;
         let m;
         while ((m = hlRe.exec(ln)) !== null) {
           const preW = ctx.measureText(ln.slice(0, m.index)).width;
           const mW = ctx.measureText(m[0]).width;
-          ctx.fillStyle = "#F2D06B";
-          ctx.fillRect(70 + preW - 3, yPos - 15, mW + 6, 20);
+          ctx.fillStyle = "rgba(240, 205, 104, 0.85)";
+          ctx.fillRect(rx + preW - 2, hy - 11, mW + 4, 15);
         }
-        ctx.fillStyle = "#1D1B18";
-        ctx.fillText(ln, 70, yPos);
-        yPos += 62;
+        ctx.fillStyle = "#1A1815";
+        ctx.fillText(ln, rx, hy);
+        hy += 50;
       });
 
-      // 中部双栏：左社论领读 / 右头版核心大数卡（彻底消除大块空白）
-      const featY = Math.max(yPos + 16, 468);
-      const featH = 224;
-      const leftColW = 430;
-      const rightColX = 70 + leftColW + 30;
-      const rightColW = W - 70 - rightColX;
-
-      ctx.font = `500 25px ${CANVAS_SERIF}`;
-      const sLines = wrapCanvasText(ctx, currentQuote.text, leftColW - 28);
-      let ly = featY + 42;
-      sLines.slice(0, 5).forEach((ln) => {
-        ctx.fillStyle = "#3B3832";
-        ctx.fillText(ln, 96, ly);
-        ly += 42;
+      ctx.font = `500 20px ${CANVAS_SERIF}`;
+      ctx.fillStyle = "#4A443C";
+      const rlLines = wrapCanvasBalancedLead(ctx, currentQuote.text, rwCol);
+      let ly = hy + 18;
+      rlLines.slice(0, 4).forEach((ln) => {
+        ctx.fillText(ln, rx, ly);
+        ly += 34;
       });
-      ctx.fillStyle = "#C8432B";
-      ctx.fillRect(70, featY + 14, 5, Math.min(featH - 28, Math.max(60, ly - featY - 26)));
 
-      // 右栏：报版引文大数卡
-      ctx.fillStyle = "#FAF7F0";
-      ctx.fillRect(rightColX, featY, rightColW, featH);
-      ctx.strokeStyle = "#1D1B18";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(rightColX, featY, rightColW, featH);
-      ctx.fillStyle = "#C8432B";
-      ctx.fillRect(rightColX, featY, rightColW, 6);
-
-      ctx.fillStyle = "#635F58";
-      ctx.font = `700 17px ${CANVAS_SANS}`;
-      ctx.textAlign = "center";
-      ctx.fillText(heroMetric.label, rightColX + rightColW / 2, featY + 48);
-
-      ctx.fillStyle = "#1D1B18";
-      ctx.font = `900 68px ${CANVAS_SERIF}`;
-      const numW = ctx.measureText(heroMetric.num).width;
-      ctx.font = `700 26px ${CANVAS_SERIF}`;
-      const unitW = ctx.measureText(heroMetric.unit).width;
-      const totalHeroW = numW + 8 + unitW;
-      const hx = rightColX + (rightColW - totalHeroW) / 2;
-      ctx.textAlign = "left";
-      ctx.font = `900 68px ${CANVAS_SERIF}`;
-      ctx.fillText(heroMetric.num, hx, featY + 132);
-      ctx.fillStyle = "#C8432B";
-      ctx.font = `700 26px ${CANVAS_SERIF}`;
-      ctx.fillText(heroMetric.unit, hx + numW + 8, featY + 128);
-
-      ctx.fillStyle = "#5C574F";
-      ctx.font = `500 16px ${CANVAS_SANS}`;
-      ctx.textAlign = "center";
-      const subLines = wrapCanvasText(ctx, heroMetric.sub, rightColW - 30);
-      ctx.fillText(subLines[0] || "", rightColX + rightColW / 2, featY + 184);
-      ctx.textAlign = "left";
-
-      // 段位横幅
-      const rankY = 736;
-      ctx.fillStyle = "rgba(255,255,255,0.58)";
-      ctx.fillRect(70, rankY, W - 140, 92);
-      ctx.strokeStyle = "#1D1B18";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(70, rankY, W - 140, 92);
-
-      ctx.fillStyle = "#635F58";
+      const rankEyebrowY = Math.max(ly + 14, spreadY + 340);
+      ctx.fillStyle = "#B8341E";
       ctx.font = `700 16px ${CANVAS_SANS}`;
-      ctx.fillText("当前躺平段位", 94, rankY + 33);
-      ctx.fillStyle = "#1D1B18";
-      ctx.font = `900 27px ${CANVAS_SERIF}`;
-      ctx.fillText(rk.runwayRank.title, 94, rankY + 70);
+      ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, rx, rankEyebrowY);
+      ctx.fillStyle = "#2C2823";
+      ctx.font = `700 19px ${CANVAS_SERIF}`;
+      wrapCanvasText(ctx, rk.runwayRank.title, rwCol)
+        .slice(0, 2)
+        .forEach((ln, i) => {
+          ctx.fillText(ln, rx, rankEyebrowY + 30 + i * 26);
+        });
 
-      ctx.fillStyle = "#C8432B";
-      roundRectPath(ctx, W - 226, rankY + 24, 134, 44, 6);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = `700 20px ${CANVAS_SANS}`;
-      ctx.textAlign = "center";
-      ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, W - 159, rankY + 53);
-      ctx.textAlign = "left";
-
-      drawCanvasEditorialStats(ctx, statItems, 70, 860, W - 140, "paper");
-      drawCanvasQrFooter(ctx, 70, 996, W - 140, "#1D1B18", "#5C574F", shareSeed, isCalcQr);
+      // 底部开放式 Financial Times 数据账本 & 扫码区
+      drawCanvasEditorialStats(ctx, statItems, 68, 818, W - 136, "paper");
+      drawCanvasQrFooter(ctx, 68, 976, W - 136, "#1A1815", "#5C564C", shareSeed, isCalcQr, "#1A1815", false);
     } else if (state.posterStyle === "trading_card") {
-      // ---------- 版式二：典藏集换卡（拉丝香槟金框 + 标尺点阵标本窗） ----------
-      const deskGrad = ctx.createRadialGradient(W * 0.5, H * 0.22, 60, W * 0.5, H * 0.25, 880);
-      deskGrad.addColorStop(0, "#342E27");
-      deskGrad.addColorStop(1, "#141210");
-      ctx.fillStyle = deskGrad;
-      ctx.fillRect(0, 0, W, H);
+      // ---------- 版式二：黑金典藏卡（黑曜石矿面底 + 钞票防伪波纹 + 金属渐变巨数字） ----------
+      if (plateImg) {
+        ctx.drawImage(plateImg, 0, 0, W, H);
+      } else {
+        ctx.fillStyle = "#141210";
+        ctx.fillRect(0, 0, W, H);
+      }
 
-      // 柔和投影
-      ctx.fillStyle = "rgba(0,0,0,0.42)";
-      roundRectPath(ctx, 48, 56, W - 88, H - 88, 30);
-      ctx.fill();
+      // 防伪扭索细波纹底纹
+      drawGuillocheWaves(ctx, 40, 210, W - 80, 440, "rgba(213, 183, 116, 0.14)");
 
-      // 拉丝香槟鎏金外框
-      const goldGrad = ctx.createLinearGradient(44, 44, W - 44, H - 44);
-      goldGrad.addColorStop(0, "#F3DC9A");
-      goldGrad.addColorStop(0.28, "#C6A052");
-      goldGrad.addColorStop(0.55, "#F6E4B1");
-      goldGrad.addColorStop(0.82, "#B38A3B");
-      goldGrad.addColorStop(1, "#DFC078");
-      ctx.fillStyle = goldGrad;
-      roundRectPath(ctx, 44, 44, W - 88, H - 88, 28);
-      ctx.fill();
-
-      // 内芯象牙纸面
-      ctx.fillStyle = "#FAF8F2";
-      roundRectPath(ctx, 56, 56, W - 112, H - 112, 20);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(179,138,59,0.5)";
-      ctx.lineWidth = 1.5;
-      roundRectPath(ctx, 64, 64, W - 128, H - 128, 16);
+      // 拉丝香槟金细框
+      const goldBorder = ctx.createLinearGradient(36, 36, W - 36, H - 36);
+      goldBorder.addColorStop(0, "rgba(243,220,154,0.85)");
+      goldBorder.addColorStop(0.5, "rgba(179,138,59,0.52)");
+      goldBorder.addColorStop(1, "rgba(235,205,134,0.82)");
+      ctx.strokeStyle = goldBorder;
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, 36, 36, W - 72, H - 72, 18);
       ctx.stroke();
 
-      // 四角定位细十字
-      const drawTick = (tx, ty, dx, dy) => {
-        ctx.strokeStyle = "#B38A3B";
+      // 四角精密十字准星
+      const drawCorner = (tx, ty, dx, dy) => {
+        ctx.strokeStyle = "#D5B774";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(tx, ty);
@@ -3353,233 +3390,197 @@ window.FREEDOM_SHARE_CONFIG = {
         ctx.lineTo(tx, ty + dy);
         ctx.stroke();
       };
-      drawTick(84, 84, 14, 14);
-      drawTick(W - 84, 84, -14, 14);
-      drawTick(84, H - 84, 14, -14);
-      drawTick(W - 84, H - 84, -14, -14);
+      drawCorner(58, 58, 16, 16);
+      drawCorner(W - 58, 58, -16, 16);
+      drawCorner(58, H - 58, 16, -16);
+      drawCorner(W - 58, H - 58, -16, -16);
 
-      // 头部信息
-      ctx.fillStyle = "#9C7B38";
-      ctx.font = `700 14px ${CANVAS_SANS}`;
-      ctx.fillText("EDITION 2026  ·  FREEDOM PRICER", 98, 114);
+      // 顶部编号与稀有度印标
+      ctx.fillStyle = "#D5B774";
+      ctx.font = `700 16px ${CANVAS_SANS}`;
+      ctx.fillText(`ARCHIVE EDITION 2026  ·  ${metaText}`, 76, 98);
 
-      ctx.fillStyle = "#181715";
-      ctx.font = `900 32px ${CANVAS_SANS}`;
-      ctx.fillText(rk.runwayRank.title, 98, 156);
-
-      ctx.fillStyle = "#78736B";
-      ctx.font = `600 19px ${CANVAS_SANS}`;
-      ctx.fillText(`${metaText} · 典藏档案卡`, 98, 190);
-
-      ctx.fillStyle = "#C8432B";
-      roundRectPath(ctx, W - 246, 112, 148, 46, 8);
+      ctx.fillStyle = "rgba(184, 52, 30, 0.36)";
+      ctx.strokeStyle = "rgba(232, 108, 79, 0.92)";
+      ctx.lineWidth = 1.2;
+      roundRectPath(ctx, W - 216, 72, 140, 38, 6);
       ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = `700 21px ${CANVAS_SANS}`;
+      ctx.stroke();
+      ctx.fillStyle = "#FFF9EF";
+      ctx.font = `700 17px ${CANVAS_SANS}`;
       ctx.textAlign = "center";
-      ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, W - 172, 142);
+      ctx.fillText(`${rk.runwayRank.level} · ${rk.sealText}`, W - 146, 97);
       ctx.textAlign = "left";
 
-      // 点阵标本窗（填充主标题 + 正文 + 分割线 + 核心大数 & 人生自由刻度尺）
-      const winX = 98;
-      const winY = 222;
-      const winW = W - 196;
-      const winH = 420;
-      ctx.fillStyle = "#F2EFE7";
-      roundRectPath(ctx, winX, winY, winW, winH, 16);
-      ctx.fill();
-      ctx.strokeStyle = "#DDD4C1";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      // 居中象牙金渐变主视觉巨数字
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#A9A091";
+      ctx.font = `600 19px ${CANVAS_SANS}`;
+      ctx.fillText(heroMetric.label, W / 2, 232);
 
-      for (let gx = winX + 24; gx < winX + winW - 14; gx += 26) {
-        for (let gy = winY + 24; gy < winY + winH - 18; gy += 26) {
-          ctx.fillStyle = "rgba(156,123,56,0.16)";
-          ctx.beginPath();
-          ctx.arc(gx, gy, 1.8, 0, Math.PI * 2);
-          ctx.fill();
-        }
+      const numGrad = ctx.createLinearGradient(0, 260, 0, 420);
+      numGrad.addColorStop(0, "#FFFDF7");
+      numGrad.addColorStop(1, "#DEC48A");
+      ctx.font = `900 168px ${CANVAS_DISPLAY_NUM}`;
+      const cNumW = ctx.measureText(heroMetric.num).width;
+      ctx.font = `700 48px ${CANVAS_SERIF}`;
+      const cUnitW = ctx.measureText(heroMetric.unit).width;
+      const startCX = (W - (cNumW + 12 + cUnitW)) / 2;
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = numGrad;
+      ctx.font = `900 168px ${CANVAS_DISPLAY_NUM}`;
+      ctx.fillText(heroMetric.num, startCX, 396);
+      ctx.fillStyle = "#D95338";
+      ctx.font = `700 48px ${CANVAS_SERIF}`;
+      ctx.fillText(heroMetric.unit, startCX + cNumW + 12, 388);
+
+      // 精密人生自由刻度尺（含 5 年刻线与朱砂指针）
+      const rx = 96;
+      const rwBar = W - 192;
+      const ryBar = 478;
+      const rulerPct = Math.max(4, Math.min(100, rw.lifeCoveragePct || 0));
+
+      ctx.fillStyle = "#B4AB9B";
+      ctx.font = `500 16px ${CANVAS_SANS}`;
+      ctx.fillText(`人生自由刻度  ·  ${res.currentAge} 岁 → ${res.lifeExpectancy} 岁`, rx, ryBar - 16);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#D5B774";
+      ctx.fillText(opts.showMeta ? `覆盖余生 ${rw.lifeCoveragePct}%` : rk.runwayRank.level, rx + rwBar, ryBar - 16);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = "rgba(255,255,255,0.14)";
+      roundRectPath(ctx, rx, ryBar, rwBar, 8, 4);
+      ctx.fill();
+      const fillGrad = ctx.createLinearGradient(rx, 0, rx + rwBar, 0);
+      fillGrad.addColorStop(0, "#9C7D3D");
+      fillGrad.addColorStop(1, "#F2DC9B");
+      ctx.fillStyle = fillGrad;
+      const activeW = Math.max(12, (rwBar * rulerPct) / 100);
+      roundRectPath(ctx, rx, ryBar, activeW, 8, 4);
+      ctx.fill();
+
+      // 刻度小竖线
+      for (let i = 0; i <= 10; i++) {
+        const tx = rx + (rwBar * i) / 10;
+        ctx.fillStyle = "rgba(255,255,255,0.22)";
+        ctx.fillRect(tx, ryBar + 16, 1, i % 5 === 0 ? 10 : 6);
+      }
+      // 朱砂针标
+      ctx.fillStyle = "#D95338";
+      ctx.fillRect(rx + activeW - 2, ryBar - 8, 4, 24);
+
+      // 居中象牙衬线引言与段位称号
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#F4EFE4";
+      ctx.font = `900 32px ${CANVAS_SERIF}`;
+      const qLines = wrapCanvasHeadline(ctx, currentQuote.headline, W - 180);
+      let qy = 588;
+      qLines.slice(0, 2).forEach((ln) => {
+        ctx.fillText(ln, W / 2, qy);
+        qy += 46;
+      });
+
+      ctx.fillStyle = "#B6ADA0";
+      ctx.font = `500 20px ${CANVAS_SERIF}`;
+      const qbLines = wrapCanvasBalancedLead(ctx, currentQuote.text, W - 170);
+      qbLines.slice(0, 3).forEach((ln) => {
+        ctx.fillText(ln, W / 2, qy + 8);
+        qy += 34;
+      });
+
+      ctx.fillStyle = "#D5B774";
+      ctx.font = `700 18px ${CANVAS_SANS}`;
+      ctx.fillText(`—  ${rk.runwayRank.title}  —`, W / 2, 762);
+      ctx.textAlign = "left";
+
+      drawCanvasEditorialStats(ctx, statItems, 76, 804, W - 152, "card");
+      drawCanvasQrFooter(ctx, 76, 970, W - 152, "#F4EFE4", "#B4AB9B", shareSeed, isCalcQr, "rgba(213,183,116,0.45)", true);
+    } else {
+      // ---------- 版式三：宣纸朱印签（真实手作宣纸淡墨远山 + 原研哉画廊留白） ----------
+      if (plateImg) {
+        ctx.drawImage(plateImg, 0, 0, W, H);
+      } else {
+        ctx.fillStyle = "#F6F2E8";
+        ctx.fillRect(0, 0, W, H);
       }
 
-      ctx.fillStyle = "#181715";
-      ctx.font = `900 36px ${CANVAS_SERIF}`;
-      const hLines = wrapCanvasHeadline(ctx, currentQuote.headline, winW - 60);
-      let yPos = winY + 64;
-      hLines.forEach((ln) => {
-        ctx.fillText(ln, winX + 30, yPos);
-        yPos += 50;
-      });
-
-      yPos += 8;
-      ctx.fillStyle = "#524E47";
-      ctx.font = `500 22px ${CANVAS_SANS}`;
-      const sLines = wrapCanvasText(ctx, currentQuote.text, winW - 60);
-      sLines.slice(0, 3).forEach((ln) => {
-        ctx.fillText(ln, winX + 30, yPos);
-        yPos += 36;
-      });
-
-      // 窗内分隔线 + 核心大数 + 迷你自由标尺
-      const specY = winY + 292;
-      ctx.fillStyle = "rgba(156,123,56,0.28)";
-      ctx.fillRect(winX + 30, specY, winW - 60, 1.5);
-
-      ctx.fillStyle = "#766D5B";
-      ctx.font = `600 17px ${CANVAS_SANS}`;
-      ctx.fillText(heroMetric.label, winX + 30, specY + 38);
-
-      ctx.fillStyle = "#181715";
-      ctx.font = `900 52px ${CANVAS_SERIF}`;
-      ctx.fillText(heroMetric.num, winX + 30, specY + 94);
-      const specNumW = ctx.measureText(heroMetric.num).width;
-      ctx.fillStyle = "#C8432B";
-      ctx.font = `700 24px ${CANVAS_SERIF}`;
-      ctx.fillText(heroMetric.unit, winX + 38 + specNumW, specY + 90);
-
-      const rulerX = winX + winW - 310;
-      const rulerW = 280;
-      const rulerPct = Math.max(4, Math.min(100, rw.lifeCoveragePct || 0));
-      ctx.fillStyle = "#5C574F";
-      ctx.font = `600 16px ${CANVAS_SANS}`;
-      ctx.fillText("人生自由刻度", rulerX, specY + 46);
-      ctx.textAlign = "right";
-      ctx.fillText(opts.showMeta ? `覆盖余生 ${rw.lifeCoveragePct}%` : `${rk.runwayRank.level}`, rulerX + rulerW, specY + 46);
-      ctx.textAlign = "left";
-
-      ctx.fillStyle = "#DFD8C8";
-      roundRectPath(ctx, rulerX, specY + 62, rulerW, 14, 7);
-      ctx.fill();
-      ctx.fillStyle = "#181715";
-      roundRectPath(ctx, rulerX, specY + 62, Math.max(14, (rulerW * rulerPct) / 100), 14, 7);
-      ctx.fill();
-      ctx.fillStyle = "#C8432B";
-      ctx.fillRect(rulerX + Math.max(14, (rulerW * rulerPct) / 100) - 3, specY + 56, 6, 26);
-
-      // 双数据进度条
-      const barY = 678;
-      const barW = (W - 196 - 36) / 2;
-      const bar1Label = opts.showBeat ? "全国同龄击败率" : "余生寿命覆盖";
-      const bar1Pct = opts.showBeat ? rk.beatRunwayPct : rw.lifeCoveragePct;
-
-      ctx.fillStyle = "#181715";
-      ctx.font = `700 19px ${CANVAS_SANS}`;
-      ctx.fillText(bar1Label, 98, barY);
-      ctx.textAlign = "right";
-      ctx.fillText(`${bar1Pct}%`, 98 + barW, barY);
-      ctx.textAlign = "left";
-
-      ctx.fillStyle = "#E6E0D3";
-      roundRectPath(ctx, 98, barY + 12, barW, 12, 6);
-      ctx.fill();
-      ctx.fillStyle = "#181715";
-      roundRectPath(ctx, 98, barY + 12, Math.max(12, (barW * bar1Pct) / 100), 12, 6);
-      ctx.fill();
-
-      const bx2 = 98 + barW + 36;
-      ctx.fillStyle = "#181715";
-      ctx.fillText("目标本金进度", bx2, barY);
-      ctx.textAlign = "right";
-      ctx.fillText(`${rk.progressPct}%`, bx2 + barW, barY);
-      ctx.textAlign = "left";
-
-      ctx.fillStyle = "#E6E0D3";
-      roundRectPath(ctx, bx2, barY + 12, barW, 12, 6);
-      ctx.fill();
-      ctx.fillStyle = "#C8432B";
-      roundRectPath(ctx, bx2, barY + 12, Math.max(12, (barW * rk.progressPct) / 100), 12, 6);
-      ctx.fill();
-
-      drawCanvasEditorialStats(ctx, statItems, 98, 752, W - 196, "card");
-      drawCanvasQrFooter(ctx, 98, 956, W - 196, "#181715", "#635F58", shareSeed, isCalcQr);
-    } else {
-      // ---------- 版式三：留白朱印签（右：乌丝栏竖排主标题+纵中横 / 左：横排清爽读物+石刻朱印） ----------
-      ctx.fillStyle = "#F7F4EC";
-      ctx.fillRect(0, 0, W, H);
-      drawPaperTexture(ctx, W, H, "rgba(24,23,21,0.025)", "rgba(255,255,255,0.08)", 2200);
-
-      // 双重宣纸细框
-      ctx.strokeStyle = "#CEC7B8";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(32, 32, W - 64, H - 64);
-      ctx.strokeStyle = "rgba(206,199,184,0.55)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(42, 42, W - 84, H - 84);
-
-      // 顶部题记与细横线
-      ctx.fillStyle = "#7D766A";
-      ctx.font = `600 19px ${CANVAS_SERIF}`;
+      // 极简画廊页眉（无繁重外框，尽显宣纸呼吸感）
+      ctx.fillStyle = "#746D61";
+      ctx.font = `600 18px ${CANVAS_DISPLAY_NUM}`;
       ctx.fillText(`No. ${rk.runwayRank.level} / 2026`, 72, 92);
       ctx.textAlign = "right";
+      ctx.font = `500 18px ${CANVAS_SERIF}`;
       ctx.fillText(metaText, W - 72, 92);
       ctx.textAlign = "left";
-      ctx.fillStyle = "#DDD6C8";
+      ctx.fillStyle = "rgba(120,112,98,0.28)";
       ctx.fillRect(72, 114, W - 144, 1);
 
-      // 右侧乌丝栏引导线 + 竖排主标题（数字采用纵中横，绝不拆成难读竖列）
-      ctx.strokeStyle = "rgba(180,170,152,0.42)";
-      ctx.lineWidth = 1;
-      [818, 748, 678, 608].forEach((lx) => {
-        ctx.beginPath();
-        ctx.moveTo(lx, 152);
-        ctx.lineTo(lx, 742);
-        ctx.stroke();
-      });
+      // 右侧留白竖排主标题（逗号自然分列 + 纵中横 Playfair Display 数字）
+      ctx.fillStyle = "rgba(145,136,120,0.28)";
+      ctx.fillRect(628, 174, 1, 560);
 
       drawVerticalHeadlineColumns(
         ctx,
         currentQuote.headline,
-        783,
-        204,
-        706,
+        782,
+        214,
+        708,
         46,
-        "#181715",
-        56,
-        70
+        "#1B1916",
+        58,
+        74
       );
 
-      // 左侧横排清晰读物区（核心大数 + 舒适横排正文 + 段位 + 石刻朱砂印）
-      ctx.fillStyle = "#7D766A";
+      // 左侧雕塑感大数 + 横排清爽正文 + 石刻朱砂印（multiply 融纸）
+      ctx.fillStyle = "#746D61";
       ctx.font = `600 18px ${CANVAS_SANS}`;
-      ctx.fillText(heroMetric.label, 72, 200);
+      ctx.fillText(heroMetric.label, 72, 224);
 
-      ctx.fillStyle = "#181715";
-      ctx.font = `900 84px ${CANVAS_SERIF}`;
-      ctx.fillText(heroMetric.num, 68, 294);
-      const vnW = ctx.measureText(heroMetric.num).width;
-      ctx.fillStyle = "#C8432B";
-      ctx.font = `700 30px ${CANVAS_SERIF}`;
-      ctx.fillText(heroMetric.unit, 78 + vnW, 288);
+      ctx.fillStyle = "#1B1916";
+      ctx.font = `900 128px ${CANVAS_DISPLAY_NUM}`;
+      ctx.fillText(heroMetric.num, 66, 358);
+      const vBigW = ctx.measureText(heroMetric.num).width;
+      ctx.fillStyle = "#B8341E";
+      ctx.font = `700 40px ${CANVAS_SERIF}`;
+      ctx.fillText(heroMetric.unit, 78 + vBigW, 352);
 
-      ctx.fillStyle = "#C8432B";
-      ctx.fillRect(72, 326, 46, 3);
+      ctx.fillStyle = "#B8341E";
+      ctx.fillRect(72, 392, 50, 3);
 
-      // 横排宋体正文（35岁 / 69.6岁 / 12,642天 / 78.2% 一目了然）
-      ctx.font = `500 26px ${CANVAS_SERIF}`;
-      ctx.fillStyle = "#4A463F";
-      const leftBodyLines = wrapCanvasText(ctx, currentQuote.text, 476);
-      let by = 382;
-      leftBodyLines.slice(0, 5).forEach((ln) => {
+      ctx.font = `500 22px ${CANVAS_SERIF}`;
+      ctx.fillStyle = "#46413A";
+      const leftLines = wrapCanvasBalancedLead(ctx, currentQuote.text, 516);
+      let by = 450;
+      leftLines.slice(0, 4).forEach((ln) => {
         ctx.fillText(ln, 72, by);
-        by += 46;
+        by += 42;
       });
 
-      // 段位名 + 石刻双框朱砂印章
-      ctx.fillStyle = "#8C857A";
-      ctx.font = `600 16px ${CANVAS_SANS}`;
-      ctx.fillText("评定段位", 72, 650);
-      ctx.fillStyle = "#181715";
-      ctx.font = `900 28px ${CANVAS_SERIF}`;
-      const rkLines = wrapCanvasText(ctx, rk.runwayRank.title, 330);
-      let ry = 690;
-      rkLines.slice(0, 2).forEach((ln) => {
-        ctx.fillText(ln, 72, ry);
-        ry += 38;
+      // 段位 + 融纸石刻朱砂印
+      ctx.fillStyle = "#847C70";
+      ctx.font = `600 15px ${CANVAS_SANS}`;
+      ctx.fillText("评定段位", 72, 670);
+      ctx.fillStyle = "#1B1916";
+      ctx.font = `900 26px ${CANVAS_SERIF}`;
+      const rkLines = wrapCanvasText(ctx, rk.runwayRank.title, 336);
+      rkLines.slice(0, 2).forEach((ln, idx) => {
+        ctx.fillText(ln, 72, 708 + idx * 36);
       });
 
-      drawCanvasCinnabarSeal(ctx, 434, 622, 108, rk.sealText);
+      drawCanvasCinnabarSeal(ctx, 442, 646, 108, rk.sealText, true);
 
-      drawCanvasEditorialStats(ctx, statItems, 72, 816, W - 144, "vertical");
-      drawCanvasQrFooter(ctx, 72, 986, W - 144, "#181715", "#635F58", shareSeed, isCalcQr);
+      // 极简画廊单行数据题跋（零表格盒子）
+      const colophonLine = statItems.map((st) => `${st.label} ${st.val}`).join("   /   ");
+      if (colophonLine) {
+        ctx.fillStyle = "rgba(120,112,98,0.28)";
+        ctx.fillRect(72, 876, W - 144, 1);
+        ctx.fillStyle = "#5C554A";
+        ctx.font = `500 19px ${CANVAS_SERIF}`;
+        ctx.fillText(colophonLine, 72, 922);
+      }
+
+      drawCanvasQrFooter(ctx, 72, 976, W - 144, "#1B1916", "#635F58", shareSeed, isCalcQr, "rgba(27,25,22,0.75)", false);
     }
 
     trackTelemetryEvent("save_poster", { posterStyle: state.posterStyle });
