@@ -18,7 +18,7 @@ export async function onRequestGet({ request, env }) {
       colo: request.cf && request.cf.colo ? request.cf.colo : "unknown",
       country: request.cf && request.cf.country ? request.cf.country : "unknown",
       latencyMs: Date.now() - t0,
-      version: "v28",
+      version: "v29",
       timestamp: new Date().toISOString()
     }),
     {

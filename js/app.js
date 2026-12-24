@@ -1964,8 +1964,11 @@ window.FREEDOM_SHARE_CONFIG = {
     // =========================================
     const [bDaily, bHousing, bChild, bMed] = res.breakdown;
     const dailyPerDay = Math.round(state.monthlyExpense / 30);
-    document.getElementById("hint-daily").textContent =
-      `${res.householdScope} · 日均 ¥${dailyPerDay.toLocaleString()}（含餐饮物业水电）`;
+    const dailyAmount = dailyPerDay.toLocaleString();
+    const renting = state.housingMode === "rent";
+    document.getElementById("hint-daily").textContent = I18N.isEn()
+      ? `¥${dailyAmount}/day · ${renting ? "Exclude rent. Enter it under Housing." : "Includes food, utilities and building fees."}`
+      : `${res.householdScope} · 日均 ¥${dailyAmount} · ${renting ? "不含房租，请在住房栏单独填写" : "含餐饮、物业和水电"}`;
     document.getElementById("subtotal-daily").textContent = isCalc
       ? `本金 ${bDaily.amountWan.toFixed(0)}万`
       : "待计算";

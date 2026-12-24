@@ -72,7 +72,11 @@ window.FreedomCalculator = {
 
     if (mode === "custom") {
       const nominal = Number(state.customNominalReturn) || 4.5;
-      const inflation = Number(state.customInflation) || 2.0;
+      // The slider and shared plans both allow an explicit 0% inflation rate.
+      const rawInflation = String(state.customInflation ?? "").trim();
+      const inflation = rawInflation !== "" && Number.isFinite(Number(rawInflation))
+        ? Number(rawInflation)
+        : 2.0;
       const realNet = Math.max(0.5, Number((nominal - inflation).toFixed(2)));
       const mult = Math.round(12 / (realNet / 100));
       return {
